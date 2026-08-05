@@ -1,0 +1,178 @@
+"""
+Von Neumann entropies and mutual information of spin-network states.
+
+Two exact strategies (picked automatically by the *_structure functions):
+- N <= dense_max_n: contract |Psi> once, trace every RDM from the dense tensor;
+- larger N: contract each RDM directly from the network (treewidth-bounded).
+"""
+
+import networkx as nx
+import numpy as np
+import quimb.tensor as qtn
+
+from .network import (contract_state, edges_to_pairs, flat_network,
+                      get_path_optimizer, partial_trace)
+
+
+def entropy_from_rho(rho: np.ndarray, base: float = 2) -> float:
+    '''
+    Von Neumann entropy of a (possibly un-normalised) density matrix. rho is
+    Hermitian PSD, so eigvalsh (real, sorted eigenvalues) is used.
+    '''
+    # rho may come in un-normalised (trace = <Psi|Psi>); normalise here.
+    rho = rho / np.trace(rho).real
+    eigenvalues = np.linalg.eigvalsh(rho)
+    eigenvalues = eigenvalues[eigenvalues > 1e-12]
+    if base == 2:
+        log_eigenvalues = np.log2(eigenvalues)
+    elif base == np.e:
+        log_eigenvalues = np.log(eigenvalues)
+    else:
+        log_eigenvalues = np.log(eigenvalues) / np.log(base)
+    return float(-np.sum(eigenvalues * log_eigenvalues))
+
+
+def entropy_from_state(psi: qtn.Tensor, keep: list[int], base: float = 2) -> float:
+    '''
+    Entropy of the reduced state on `keep`, traced from a pre-contracted dense
+    state tensor `psi` (see network.contract_state). The bra is psi.conj() with
+    only the kept legs renamed, so the complementary legs are summed (traced).
+
+    Use this to amortise ONE `contract_state` call over many entropies/MIs on
+    the same state -- e.g. a cheap single-edge filter in a scan over graphs --
+    when N is small enough for the dense state (the *_structure functions do
+    the same internally below `dense_max_n`).
+
+    Args:
+        psi (qtn.Tensor): dense, normalised state tensor from
+            network.contract_state, with open indices k0..k{N-1}.
+        keep (list[int]): node indices of the kept subsystem.
+        base (float): logarithm base (default: 2, i.e. bits).
+
+    Returns:
+        float: von Neumann entropy of the reduced state on `keep`.
+    '''
+    keep = sorted(keep)
+    row = [f'k{i}' for i in keep]
+    col = [f'k{i}_b' for i in keep]
+    bra = psi.conj().reindex({f'k{i}': f'k{i}_b' for i in keep})
+    rho = (psi & bra).contract(output_inds=row + col).to_dense(row, col)
+    return entropy_from_rho(rho, base)
+
+
+def entropy(net: qtn.TensorNetwork, nodes: list[int], boundary: list[int] = None,
+            base: float = 2, optimize=None) -> float:
+    """
+    Von Neumann entropy of the reduced state on `nodes`, contracting the reduced
+    density matrix directly from the network (no dense 2^N state). For computing
+    MANY entropies on one state prefer the *_structure functions, which contract
+    the state once and reuse it below the dense cutoff.
+
+    Args:
+        net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
+        nodes (list[int]): subsystem (node) indices.
+        boundary (list[int]): boundary link indices to include (if any).
+        base (float): logarithm base (default: 2, i.e. bits).
+        optimize (str or cotengra optimizer): contraction path
+            (default: get_path_optimizer()).
+
+    Returns:
+        float: von Neumann entropy.
+    """
+    rho = partial_trace(net, nodes, keep_boundary=boundary, optimize=optimize)
+    return entropy_from_rho(rho, base)
+
+
+def mutual_info(net: qtn.TensorNetwork, nodesA: list[int], nodesB: list[int],
+                boundaryA: list[int] = None, boundaryB: list[int] = None,
+                optimize=None) -> float:
+    '''
+    Mutual information I(A:B) = S(A) + S(B) - S(AB) between two subsystems.
+
+    Args:
+        net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
+        nodesA (list[int]): node indices of subsystem A.
+        nodesB (list[int]): node indices of subsystem B.
+        boundaryA (list[int]): boundary link indices of subsystem A.
+        boundaryB (list[int]): boundary link indices of subsystem B.
+        optimize (str or cotengra optimizer): contraction path
+            (default: get_path_optimizer()).
+    Returns:
+        float: mutual information in bits.
+    '''
+    if boundaryA is None:
+        boundaryA = []
+    if boundaryB is None:
+        boundaryB = []
+    return (entropy(net, nodesA, boundary=boundaryA, optimize=optimize)
+            + entropy(net, nodesB, boundary=boundaryB, optimize=optimize)
+            - entropy(net, nodesA + nodesB, boundary=boundaryA + boundaryB,
+                      optimize=optimize))
+
+
+def _entropy_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize):
+    '''
+    Pick the entropy strategy for computing MANY entropies on one state:
+    - N <= dense_max_n: contract |Psi> ONCE and trace each RDM from it (fast).
+    - otherwise: contract each RDM directly from the network (scales past 2^N).
+    Returns a callable `ent(nodes) -> float`.
+    '''
+    if N <= dense_max_n:
+        psi = contract_state(net)
+        return lambda nodes: entropy_from_state(psi, list(nodes))
+    if optimize is None:
+        optimize = get_path_optimizer()
+    return lambda nodes: entropy(net, list(nodes), optimize=optimize)
+
+
+def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
+                                 full: bool = False, optimize=None,
+                                 dense_max_n: int = 27) -> dict[tuple[int, int], float]:
+    '''
+    Mutual information for each edge of G (or each node pair if full=True).
+
+    Contracts the state ONCE and reuses it for every reduced density matrix when
+    N <= dense_max_n (far faster); for larger N falls back to per-RDM network
+    contraction. See _entropy_fn.
+
+    Args:
+        net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
+        G (nx.Graph): graph representing the probed structure.
+        full (bool): if True, MI for all node pairs; else only edges of G.
+        optimize (str or cotengra optimizer): contraction path for the
+            large-N path (default: get_path_optimizer()).
+        dense_max_n (int): contract the dense 2^N state once up to this N
+            (default 27). Capped by memory: the dense state is 2^N float64
+            beyond it the network path is
+            cheap on low-treewidth graphs.
+    Returns:
+        dict[tuple[int, int], float]: pair -> mutual information (bits).
+    '''
+    N = G.number_of_nodes()
+    if full:
+        G = nx.complete_graph(N)
+    ent = _entropy_fn(net, N, dense_max_n, optimize)
+
+    ent1 = {n: ent([n]) for n in G.nodes()}
+    ent2 = {e: ent(e) for e in G.edges()}
+    return {e: ent1[e[0]] + ent1[e[1]] - ent2[e] for e in G.edges()}
+
+
+def mi_from_graph(G: nx.Graph, full: bool = False, optimize=None,
+                  dense_max_n: int = 27) -> dict[tuple[int, int], float]:
+    '''
+    Mutual-information structure of the FLAT state (j=1/2, trivial holonomy)
+    on the graph G. Convenience wrapper: builds the network and calls
+    mutual_information_structure.
+
+    Args:
+        G (nx.Graph): closed 4-regular simple graph, nodes labelled 0..N-1.
+        full (bool): if True, MI for all node pairs; else only edges of G.
+        optimize (str or cotengra optimizer): see mutual_information_structure.
+        dense_max_n (int): see mutual_information_structure.
+    Returns:
+        dict[tuple[int, int], float]: pair -> mutual information (bits).
+    '''
+    net = flat_network(G)
+    return mutual_information_structure(net, G, full=full, optimize=optimize,
+                                        dense_max_n=dense_max_n)

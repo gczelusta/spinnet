@@ -1,0 +1,125 @@
+# spinnet-mi
+
+Exact **intertwiner mutual information** of flat spin-network states in loop
+quantum gravity, computed by tensor-network contraction with an optional
+**graph-symmetry (automorphism-orbit) reduction**.
+
+## Physics setting
+
+Every closed, 4-valent, simple graph whose links carry the fundamental $SU(2)$
+representation ($j=1/2$) with trivial holonomy — the *flat sector* — maps to a
+pure state of $N$ qubits, one per node (the 2-dimensional intertwiner space of
+a 4-valent $j=1/2$ vertex). The pairwise mutual information between nodes is
+the gauge-invariant *intertwiner* MI, a basis-independent probe of the state's
+correlation structure. This library is the numerical companion of the paper
+*"Mutual-information structure of flat spin-network states and graph
+symmetry"* (Czelusta, in preparation) and reproduces all of its numerics.
+
+## Method (what makes it scale)
+
+- **No dense $2^N$ state needed.** Reduced density matrices are contracted
+  *directly from the tensor network* (a doubled ket–bra network); the cost is
+  set by the graph's treewidth, not by $2^N$. Low-treewidth families (rings,
+  wreath graphs $W(n,2)$, tori $T_{n,n}$) reach high $N$ in seconds.
+- **Hybrid strategy.** For $N \le 27$ (configurable) the state *is* contracted
+  once and every RDM is a cheap trace against it — much faster when computing
+  the full MI structure of small/medium graphs.
+- **Symmetry reduction.** Reduced states on automorphism-equivalent node sets
+  are unitarily equivalent, so entropies are constant on orbits of
+  $\mathrm{Aut}(\Gamma)$: the `*_symmetric` functions compute **one RDM per
+  node-/pair-orbit** (found via `nauty`) and broadcast — $O(\#\text{orbits})$
+  contractions, i.e. $O(1)$ on vertex-/edge-transitive graphs. Exact, and it
+  degrades gracefully to the plain scan for asymmetric graphs.
+
+The two pipelines (plain and symmetry-reduced) are independent and agree to
+machine precision — a built-in cross-check of both the code and the
+automorphism-covariance proposition behind the reduction.
+
+## Install
+
+```bash
+pip install .            # core: numpy, networkx, quimb, pynauty
+pip install .[engine]    # + sympy: general engine (arbitrary spins/holonomies)
+pip install .[viz]       # + matplotlib: drawing MI structures
+```
+
+`pynauty` compiles a C extension; it needs a C compiler if no wheel matches
+your platform.
+
+### macOS notes
+
+- The `numba>=0.61` floor in the dependencies is load-bearing: without it,
+  resolvers that pick the newest numpy backtrack into ancient
+  `numba 0.53` / `llvmlite 0.36`, which cannot build on any recent Python
+  ("Cannot install on Python version 3.13.x; only versions >=3.6,<3.10 are
+  supported"). Apple Silicon with a native (arm64) Python then installs from
+  wheels throughout.
+- **Intel Macs** (or an x86_64 Python under Rosetta — check with
+  `python -c "import platform; print(platform.machine())"`): numba/llvmlite
+  stopped shipping Intel macOS wheels after llvmlite 0.45 / numba 0.62.
+  Constrain `llvmlite<0.46` (e.g. `uv add "llvmlite<0.46"` or a pip
+  constraints file); the resolver then selects
+  `llvmlite 0.45.x + numba 0.62.x + numpy 2.3.x`, all available as Intel
+  wheels for Python up to 3.13. Alternatively use conda-forge, which still
+  builds numba for Intel macOS.
+
+## Quick start
+
+```python
+import networkx as nx
+import spinnet_mi as sm
+
+G = nx.circulant_graph(12, [1, 5])          # wreath graph W(6,2), 4-regular
+
+mi_edges = sm.mi_from_graph(G)              # edge MI, plain scan
+mi_sym   = sm.mi_from_graph_symmetric(G)    # same values, orbit-reduced
+mi_full  = sm.mi_from_graph(G, full=True)   # all node pairs
+
+sm.is_vertex_transitive(G), sm.is_edge_transitive(G)   # (True, True)
+```
+
+Lower-level control (custom link states, standalone entropies):
+
+```python
+net = sm.flat_network(G)                    # quimb TensorNetwork for |Psi>
+S01 = sm.entropy(net, [0, 1])               # S(rho_{01}), direct contraction
+I = sm.mutual_info(net, [0], [6])           # I(0:6)
+rho = sm.partial_trace(net, keep=[0, 6])    # un-normalised RDM
+```
+
+The general symbolic+numeric engine for **arbitrary spins and holonomies**
+(Wigner 4j intertwiners, $SU(2)$ holonomy tensors, `SpinNetwork`) lives in
+`spinnet_mi.engine` (requires the `engine` extra).
+
+## Conventions
+
+- Nodes are labelled `0..N-1`; qubit index of node `i` is the open tensor index
+  `k{i}`. Leg index = `4*node + slot`, slots assigned in edge-list order
+  (`edges_to_pairs`).
+- Every link carries the singlet `(|01> - |10>)/sqrt(2)`; the bundled
+  4-valent $j=1/2$ intertwiner basis is orthonormal.
+- Entropies/MI are in **bits** (base-2 logarithms) by default.
+
+## Documentation
+
+MkDocs site (guide + full API reference generated from the docstrings):
+
+```bash
+pip install .[docs]
+mkdocs serve      # live preview at http://127.0.0.1:8000
+mkdocs build      # static site in site/
+```
+
+## Tests
+
+```bash
+python tests/test_mi.py      # or: pytest tests/
+```
+
+The regression suite checks, among other things, that the plain and
+symmetry-reduced pipelines agree to machine precision and that $K_5$ carries
+the known uniform edge MI $I = 0.122613$ bits.
+
+## License
+
+TODO: choose a license before publishing (MIT suggested).

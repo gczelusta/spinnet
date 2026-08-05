@@ -1,0 +1,59 @@
+# spinnet-mi
+
+Exact **intertwiner mutual information** of flat spin-network states in loop
+quantum gravity, computed by tensor-network contraction with an optional
+**graph-symmetry (automorphism-orbit) reduction**.
+
+## Physics setting
+
+Every closed, 4-valent, simple graph whose links carry the fundamental $SU(2)$
+representation ($j=1/2$) with trivial holonomy — the *flat sector* — maps to a
+pure state of $N$ qubits, one per node (the 2-dimensional intertwiner space of
+a 4-valent $j=1/2$ vertex). The pairwise mutual information between nodes is
+the gauge-invariant *intertwiner* MI, a basis-independent probe of the state's
+correlation structure.
+
+This library is the numerical companion of the paper *"Mutual-information
+structure of flat spin-network states and graph symmetry"* (Czelusta, in
+preparation) and reproduces all of its numerics.
+
+## What makes it scale
+
+- **No dense $2^N$ state needed.** Reduced density matrices are contracted
+  *directly from the tensor network* (a doubled ket–bra network); the cost is
+  set by the graph's treewidth, not by $2^N$.
+  <!-- Low-treewidth families (rings, wreath graphs $W(n,2)$, tori $T_{n,n}$) reach $N \approx 30$–$40$. -->
+- **Hybrid strategy.** For $N \le 27$ (configurable) the state *is* contracted
+  once and every RDM is a cheap trace against it — much faster when computing
+  the full MI structure of small/medium graphs.
+- **Symmetry reduction.** Reduced states on automorphism-equivalent node sets
+  are unitarily equivalent, so entropies are constant on orbits of
+  $\mathrm{Aut}(\Gamma)$: the `*_symmetric` functions compute **one RDM per
+  node-/pair-orbit** (found via `nauty`) and broadcast — $O(\#\text{orbits})$
+  contractions, i.e. $O(1)$ on vertex-/edge-transitive graphs.
+
+The two pipelines (plain and symmetry-reduced) are independent and agree to
+machine precision — a built-in cross-check of both the code and the
+automorphism-covariance proposition behind the reduction. See
+[Method](method.md) for details.
+
+## At a glance
+
+```python
+import networkx as nx
+import spinnet_mi as sm
+
+G = nx.circulant_graph(12, [1, 5])          # wreath graph W(6,2), 4-regular
+
+mi_edges = sm.mi_from_graph(G)              # edge MI, plain scan
+mi_sym   = sm.mi_from_graph_symmetric(G)    # same values, orbit-reduced
+mi_full  = sm.mi_from_graph(G, full=True)   # all node pairs
+```
+
+Continue with [Installation](installation.md) and the
+[Quick start](quickstart.md).
+
+## License and citation
+
+License: TODO (to be chosen before publication; MIT suggested). Repository URL
+and Zenodo DOI: TODO. Until then, cite the paper draft.

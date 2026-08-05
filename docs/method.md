@@ -1,0 +1,87 @@
+# Method
+
+How the library computes exact entropies and MI without ever building the
+$2^N$ state (unless that is the cheap option), and how graph symmetry turns
+$O(N + E)$ contractions into $O(\#\text{orbits})$.
+
+## Reduced density matrices from the doubled network
+
+The flat state $|\Psi_\Gamma\rangle$ is a tensor network: one 4-valent
+$j=1/2$ intertwiner per node (open qubit index $k_i$) and one singlet per
+link. For a subset $A$ of nodes, the reduced density matrix
+
+$$
+\rho_A = \mathrm{Tr}_{\bar A}\,|\Psi\rangle\langle\Psi|
+$$
+
+is contracted **directly** from the doubled ket–bra network: the bra is the
+conjugated copy with all *inner* bonds renamed (so the two copies do not
+contract internally), traced nodes *share* their physical index between ket
+and bra (which sums them out), and kept nodes get distinct open row/column
+indices. See `spinnet_mi.network.partial_trace`.
+
+The contraction cost is governed by the induced width of the contraction
+order — essentially the **treewidth** of the doubled graph — not by $2^N$.
+Low-treewidth families (rings, wreath graphs $W(n,2)$, tori $T_{n,n}$) stay
+polynomial and reach high $N$; generic 4-regular expanders remain
+exponential (tensor-network contraction is #P-hard in general — this is
+fundamental, not an implementation limit).
+
+Entropies then come from `eigvalsh` of the (Hermitian, PSD) RDM, with
+self-normalisation by $\mathrm{Tr}\rho$, so the input network need not be
+normalised.
+
+## The hybrid strategy
+
+Computing a full MI structure needs $N$ single-node RDMs and up to
+$\binom{N}{2}$ pair RDMs. Two regimes (`spinnet_mi.entropy._entropy_fn`,
+switched by `dense_max_n`, default 27):
+
+- **$N \le$ `dense_max_n` — dense-once:** contract $|\Psi\rangle$ a single
+  time into a dense tensor (`contract_state`), then every RDM is a trivial
+  two-tensor trace against it. The $2^N$ memory is the only cost, amortised over *all* RDMs.
+- **larger $N$ — per-RDM network path:** contract each RDM from the doubled
+  network with a `'greedy'` path (by default) or hyper optimized `cotengra` algorithm.
+
+!!! note "Why greedy, not a hyper-optimizer"
+    Each RDM has a *different* open-index set, so a cached hyper-optimized
+    path never hits, and a single hyperopt **search** costs seconds —
+    thousands of times more than the tiny contraction it optimises. For one genuinely
+    large, high-treewidth contraction you can still pass an explicit
+    `cotengra` optimizer via `optimize=`.
+
+## Symmetry reduction
+
+If $\sigma \in \mathrm{Aut}(\Gamma)$, the permutation of nodes acts on the
+state by **local unitaries** (automorphism covariance):
+$P_\sigma|\Psi\rangle = \big(\bigotimes_v u_v\big)|\Psi\rangle$. Hence
+$\rho_{\sigma(A)}$ is unitarily equivalent to $\rho_A$, and every entropy is
+constant on orbits of $\mathrm{Aut}(\Gamma)$.
+
+The `*_symmetric` functions exploit this exactly:
+
+1. get generators and node orbits of $\mathrm{Aut}(\Gamma)$ from `nauty`
+   (via `pynauty`);
+2. partition node pairs into orbits with a union-find closure over the
+   generators (`pair_orbit_reps`);
+3. contract **one representative RDM per orbit** and broadcast the entropy to
+   the whole orbit.
+
+This is $O(\#\text{orbits})$ contractions — $O(1)$ on vertex-/edge-transitive
+graphs — and degrades gracefully to the plain scan when
+$\mathrm{Aut}(\Gamma)$ is trivial. The reduction is *exact*: it returns
+identical values to the plain scan, not approximations.
+
+## Cross-validation
+
+The plain and orbit-reduced pipelines share almost no code path: one loops
+over all nodes/pairs, the other trusts the group theory. Their agreement to
+machine precision (e.g. $8.9\times 10^{-16}$ on $K_5$) is simultaneously
+
+- a regression test of the contraction machinery, and
+- a numerical verification of the automorphism-covariance proposition that
+  underlies the reduction (and the paper's uniform-MI theorem).
+
+The test suite (`tests/test_mi.py`) additionally forces the network path
+(`dense_max_n=0`) and checks it against the dense path, and pins the known
+value $I(K_5) = 0.122613$ bits on all 10 edges.
