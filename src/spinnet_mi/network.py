@@ -58,7 +58,7 @@ def pairs_to_edges(pairs: list[tuple[int, int]]) -> list[tuple[int, int]]:
 
 
 def get_network(link_states: list[np.ndarray], pairs: list[tuple[int, int]],
-                iota: np.ndarray, N: int = None) -> qtn.TensorNetwork:
+                iota: np.ndarray, N: int = None, simplify: bool = False) -> qtn.TensorNetwork:
     '''
     Create the tensor network of a spin-network state from link states, links
     (leg-index pairs) and the intertwiner tensor.
@@ -84,22 +84,26 @@ def get_network(link_states: list[np.ndarray], pairs: list[tuple[int, int]],
     for i, (p, q) in enumerate(pairs):
         qtn.connect(iotas[p // 4], ghs[i], p % 4 + 1, 0)
         qtn.connect(iotas[q // 4], ghs[i], q % 4 + 1, 1)
-    return qtn.TensorNetwork(iotas + ghs)
+    tn = qtn.TensorNetwork(iotas + ghs)
+    if simplify:
+        tn.full_simplify_()
+    return tn
 
 
-def flat_network(G: nx.Graph) -> qtn.TensorNetwork:
+def flat_network(G: nx.Graph, simplify: bool = False) -> qtn.TensorNetwork:
     '''
     Tensor network of the FLAT state (j=1/2, trivial holonomy) on the graph G:
     every link carries the singlet, every node the 4-valent j=1/2 iota.
 
     Args:
         G (nx.Graph): closed 4-regular simple graph, nodes labelled 0..N-1.
+        simplify (bool): Whether to simplify the tensor network.
     Returns:
         qtn.TensorNetwork: network for |Psi_Gamma>, open indices k0..k{N-1}.
     '''
     pairs = edges_to_pairs(G.edges())
     link_states = [singlet() for _ in range(len(pairs))]
-    return get_network(link_states, pairs, get_iota(), N=G.number_of_nodes())
+    return get_network(link_states, pairs, get_iota(), N=G.number_of_nodes(), simplify=simplify)
 
 
 def get_path_optimizer():

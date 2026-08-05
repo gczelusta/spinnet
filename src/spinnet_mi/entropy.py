@@ -159,7 +159,7 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
 
 
 def mi_from_graph(G: nx.Graph, full: bool = False, optimize=None,
-                  dense_max_n: int = 27, ask_before_contract: bool = False, progbar: bool = False) -> dict[tuple[int, int], float]:
+                  dense_max_n: int = 27, ask_before_contract: bool = False, progbar: bool = False, simplify: bool = False) -> dict[tuple[int, int], float]:
     '''
     Mutual-information structure of the FLAT state (j=1/2, trivial holonomy)
     on the graph G. Convenience wrapper: builds the network and calls
@@ -175,6 +175,6 @@ def mi_from_graph(G: nx.Graph, full: bool = False, optimize=None,
     Returns:
         dict[tuple[int, int], float]: pair -> mutual information (bits).
     '''
-    net = flat_network(G)
+    net = flat_network(G, simplify=simplify)
     return mutual_information_structure(net, G, full=full, optimize=optimize,
                                         dense_max_n=dense_max_n, ask_before_contract=ask_before_contract, progbar=progbar)

@@ -161,13 +161,14 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
 
 
 def mi_from_graph_symmetric(G: nx.Graph, full: bool = False, optimize=None,
-                            dense_max_n: int = 27, ask_before_contract: bool = False, progbar: bool = False) -> dict[tuple[int, int], float]:
+                            dense_max_n: int = 27, ask_before_contract: bool = False, progbar: bool = False,
+                            simplify: bool = False) -> dict[tuple[int, int], float]:
     '''
     Symmetry-reduced counterpart of `entropy.mi_from_graph`: same result, but
     exploits Aut(G) to contract one representative per orbit (see
     `mutual_information_structure_symmetric`). Big win on symmetric families.
     '''
-    net = flat_network(G)
+    net = flat_network(G, simplify=simplify)
     return mutual_information_structure_symmetric(net, G, full=full,
                                                   optimize=optimize,
                                                   dense_max_n=dense_max_n,
