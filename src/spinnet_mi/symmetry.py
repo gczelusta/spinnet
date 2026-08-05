@@ -97,7 +97,7 @@ def pair_orbit_reps(pairs: list[tuple[int, int]],
 
 def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
                                            full: bool = False, optimize=None,
-                                           dense_max_n: int = 27) -> dict[tuple[int, int], float]:
+                                           dense_max_n: int = 27, ask_before_contract: bool = False, progbar: bool = False) -> dict[tuple[int, int], float]:
     '''
     Symmetry-reduced exact MI: identical result to
     `entropy.mutual_information_structure`, but uses Aut(G) to contract only ONE
@@ -123,7 +123,7 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
         mutual_information_structure.
     '''
     N = G.number_of_nodes()
-    ent = _entropy_fn(net, N, dense_max_n, optimize)
+    ent = _entropy_fn(net, N, dense_max_n, optimize, ask_before_contract=ask_before_contract, progbar=progbar)
 
     # Automorphism generators and node orbits of the PROBED graph G.
     generators, node_orbits = _autgrp(G)
@@ -161,7 +161,7 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
 
 
 def mi_from_graph_symmetric(G: nx.Graph, full: bool = False, optimize=None,
-                            dense_max_n: int = 27) -> dict[tuple[int, int], float]:
+                            dense_max_n: int = 27, ask_before_contract: bool = False, progbar: bool = False) -> dict[tuple[int, int], float]:
     '''
     Symmetry-reduced counterpart of `entropy.mi_from_graph`: same result, but
     exploits Aut(G) to contract one representative per orbit (see
@@ -170,4 +170,6 @@ def mi_from_graph_symmetric(G: nx.Graph, full: bool = False, optimize=None,
     net = flat_network(G)
     return mutual_information_structure_symmetric(net, G, full=full,
                                                   optimize=optimize,
-                                                  dense_max_n=dense_max_n)
+                                                  dense_max_n=dense_max_n,
+                                                  ask_before_contract=ask_before_contract,
+                                                  progbar=progbar)

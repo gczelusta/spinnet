@@ -11,6 +11,9 @@ G = nx.from_graph6_bytes(b'>>graph6<<cs`GGH??G@?CAD??aI??@CP???I?????C??A???_O?A
 # (7,0)
 # G = nx.from_graph6_bytes(b'FFzvO')
 
+# (6,0)
+# G = nx.from_graph6_bytes(b'E]~o')
+
 opt = ctg.ReusableHyperOptimizer(minimize='combo', reconf_opts={}, progbar=True)
 
 # opt = ctg.ReusableHyperOptimizer(
@@ -24,7 +27,7 @@ opt = ctg.ReusableHyperOptimizer(minimize='combo', reconf_opts={}, progbar=True)
 #     progbar=True,
 # )
 
-mis = sm.mi_from_graph_symmetric(G, dense_max_n=27, optimize=opt)
+mis = sm.mi_from_graph_symmetric(G, dense_max_n=27, optimize=opt, ask_before_contract=False, progbar=True)
 print(mis)
 
 # net = sm.flat_network(G)

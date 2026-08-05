@@ -61,7 +61,7 @@ def entropy_from_state(psi: qtn.Tensor, keep: list[int], base: float = 2) -> flo
 
 
 def entropy(net: qtn.TensorNetwork, nodes: list[int], boundary: list[int] = None,
-            base: float = 2, optimize=None) -> float:
+            base: float = 2, optimize=None, ask_before_contract: bool = False, progbar: bool = False) -> float:
     """
     Von Neumann entropy of the reduced state on `nodes`, contracting the reduced
     density matrix directly from the network (no dense 2^N state). For computing
@@ -79,7 +79,7 @@ def entropy(net: qtn.TensorNetwork, nodes: list[int], boundary: list[int] = None
     Returns:
         float: von Neumann entropy.
     """
-    rho = partial_trace(net, nodes, keep_boundary=boundary, optimize=optimize)
+    rho = partial_trace(net, nodes, keep_boundary=boundary, optimize=optimize, ask_before_contract=ask_before_contract, progbar=progbar)
     return entropy_from_rho(rho, base)
 
 
@@ -110,7 +110,7 @@ def mutual_info(net: qtn.TensorNetwork, nodesA: list[int], nodesB: list[int],
                       optimize=optimize))
 
 
-def _entropy_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize):
+def _entropy_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize, ask_before_contract: bool = False, progbar: bool = False):
     '''
     Pick the entropy strategy for computing MANY entropies on one state:
     - N <= dense_max_n: contract |Psi> ONCE and trace each RDM from it (fast).
@@ -122,12 +122,12 @@ def _entropy_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize):
         return lambda nodes: entropy_from_state(psi, list(nodes))
     if optimize is None:
         optimize = get_path_optimizer()
-    return lambda nodes: entropy(net, list(nodes), optimize=optimize)
+    return lambda nodes: entropy(net, list(nodes), optimize=optimize, ask_before_contract=ask_before_contract, progbar=progbar)
 
 
 def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
                                  full: bool = False, optimize=None,
-                                 dense_max_n: int = 27) -> dict[tuple[int, int], float]:
+                                 dense_max_n: int = 27, ask_before_contract: bool = False, progbar: bool = False) -> dict[tuple[int, int], float]:
     '''
     Mutual information for each edge of G (or each node pair if full=True).
 
@@ -151,7 +151,7 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
     N = G.number_of_nodes()
     if full:
         G = nx.complete_graph(N)
-    ent = _entropy_fn(net, N, dense_max_n, optimize)
+    ent = _entropy_fn(net, N, dense_max_n, optimize, ask_before_contract=ask_before_contract, progbar=progbar)
 
     ent1 = {n: ent([n]) for n in G.nodes()}
     ent2 = {e: ent(e) for e in G.edges()}
@@ -159,7 +159,7 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
 
 
 def mi_from_graph(G: nx.Graph, full: bool = False, optimize=None,
-                  dense_max_n: int = 27) -> dict[tuple[int, int], float]:
+                  dense_max_n: int = 27, ask_before_contract: bool = False, progbar: bool = False) -> dict[tuple[int, int], float]:
     '''
     Mutual-information structure of the FLAT state (j=1/2, trivial holonomy)
     on the graph G. Convenience wrapper: builds the network and calls
@@ -170,9 +170,11 @@ def mi_from_graph(G: nx.Graph, full: bool = False, optimize=None,
         full (bool): if True, MI for all node pairs; else only edges of G.
         optimize (str or cotengra optimizer): see mutual_information_structure.
         dense_max_n (int): see mutual_information_structure.
+        ask_before_contract (bool): whether to ask before each contraction.
+        progbar (bool): whether to show a progress bar.
     Returns:
         dict[tuple[int, int], float]: pair -> mutual information (bits).
     '''
     net = flat_network(G)
     return mutual_information_structure(net, G, full=full, optimize=optimize,
-                                        dense_max_n=dense_max_n)
+                                        dense_max_n=dense_max_n, ask_before_contract=ask_before_contract, progbar=progbar)

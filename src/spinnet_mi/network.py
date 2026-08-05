@@ -161,7 +161,8 @@ def get_state_tensor(network: qtn.TensorNetwork, normalize: bool = True) -> np.n
 
 
 def partial_trace(net: qtn.TensorNetwork, keep: list[int],
-                  keep_boundary: list[int] = None, optimize=None) -> np.ndarray:
+                  keep_boundary: list[int] = None, optimize=None,
+                  ask_before_contract: bool = False, progbar: bool = False) -> np.ndarray:
     '''
     Reduced density matrix of the kept subsystems, contracted DIRECTLY from the
     network |Psi> -- the full 2^N state vector is never built. The cost is set by
@@ -199,5 +200,22 @@ def partial_trace(net: qtn.TensorNetwork, keep: list[int],
 
     row = [f'k{i}' for i in keep] + [f'm{i}_4' for i in keep_b]
     col = [f'k{i}_b' for i in keep] + [f'm{i}_4_b' for i in keep_b]
-    rho = (net & bra).contract(optimize=optimize, output_inds=row + col)
+
+    tn = net & bra
+    out = tuple(row) + tuple(col)
+
+    if progbar:
+        print(f"Optimizing contraction tree...")
+    tree = tn.contraction_tree(optimize=optimize, output_inds=out)
+    if ask_before_contract:
+        print(f"Contraction tree: {tree.describe(info='full')}")
+        # tree.plot_contractions()
+        input("Press Enter to start contraction...")
+    if progbar:
+        print(f"Contracting reduced density matrix of {keep} nodes...")
+    data = tree.contract(tn.arrays, progbar=progbar)
+    # return data
+    rho = qtn.Tensor(data, inds=out)
+
+    # rho = (net & bra).contract(optimize=optimize, output_inds=row + col)
     return rho.to_dense(row, col)
