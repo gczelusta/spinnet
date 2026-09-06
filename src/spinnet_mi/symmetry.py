@@ -71,8 +71,13 @@ def pair_orbit_reps(pairs: list[tuple[int, int]],
     Automorphisms preserve adjacency, so edges map to edges and non-edges to
     non-edges -- the orbit closure stays inside `pairs`.
 
+    The representative of an orbit is its lexicographically SMALLEST pair, so
+    the result does not depend on the order of `pairs` or of the generators
+    (nauty may return different generating sets for isomorphic inputs).
+
     Returns:
-        dict mapping each pair to its orbit representative (union-find root).
+        dict mapping each pair to its orbit representative (the smallest pair
+        of the orbit).
     '''
     parent = {p: p for p in pairs}
 
@@ -92,7 +97,12 @@ def pair_orbit_reps(pairs: list[tuple[int, int]],
                 ra, rq = find((a, b)), find(q)
                 if ra != rq:
                     parent[ra] = rq
-    return {p: find(p) for p in pairs}
+    smallest: dict[tuple[int, int], tuple[int, int]] = {}
+    for p in pairs:
+        r = find(p)
+        if r not in smallest or p < smallest[r]:
+            smallest[r] = p
+    return {p: smallest[find(p)] for p in pairs}
 
 
 def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
