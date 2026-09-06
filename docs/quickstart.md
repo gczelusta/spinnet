@@ -86,6 +86,42 @@ print(sm.stats_of_mi(mi))                   # 'Mean: ... std: ...'
 sm.mi_to_json(mi, N=5, gi=0)                # ./mi_graph_N5_index0.json
 ```
 
+## Saving the density matrices for later
+
+MI is only one thing the reduced density matrices know. Compute them once,
+save them, and later ask any other question of the same state — expectation
+values, correlators, purities — with no contraction at all:
+
+```python
+G   = nx.circulant_graph(16, [1, 7])        # W(8,2)
+net = sm.flat_network(G)
+
+rdms = sm.rdm_structure(net, G, full=True)  # {(v,): 2x2, (a,b): 4x4}, unit trace
+sm.save_rdms("w82.npz", rdms, G=G, family="W(8,2)")   # 136 RDMs, 33 KiB
+```
+
+```python
+rdms, meta = sm.load_rdms("w82.npz")        # later session
+G = nx.from_graph6_bytes(meta["graph6"].encode())     # the graph comes along
+
+sz = np.diag([1.0, -1.0])
+sm.expect(rdms[(0,)], sz)                   # <sigma_z> on node 0
+sm.expect(rdms[(0, 1)], np.kron(sz, sz))    # <sigma_z sigma_z> across an edge
+np.trace(rdms[(0,)] @ rdms[(0,)]).real      # purity
+sm.mi_from_rdms(rdms)                       # the whole MI structure, for free
+```
+
+!!! warning "Orbit representatives are not the same matrix"
+    `rdm_structure(..., symmetric=True)` contracts one RDM per orbit of
+    $\mathrm{Aut}(\Gamma)$ and returns *only those representatives*. That is
+    exact for anything spectral (entropy, MI, purity), because an omitted RDM
+    is **unitarily equivalent** to its representative — but it is not the same
+    matrix, so it gives the wrong answer for the expectation value of a
+    specific operator elsewhere in the orbit. Measured across all 4-regular
+    graphs at $N = 8, 9, 10$: within a node orbit the spectra agree to
+    $6\times10^{-16}$ while the matrices differ by up to $0.35$. For
+    expectation values everywhere, use the default `symmetric=False`.
+
 ## Conventions
 
 - Nodes are labelled `0..N-1`; the qubit index of node `i` is the open tensor
@@ -94,6 +130,11 @@ sm.mi_to_json(mi, N=5, gi=0)                # ./mi_graph_N5_index0.json
 - Every link carries the singlet $(|01\rangle - |10\rangle)/\sqrt{2}$; the
   bundled 4-valent $j=1/2$ intertwiner basis is orthonormal.
 - Entropies/MI are in **bits** (base-2 logarithms) by default.
+- Stored RDMs have unit trace; a pair RDM $\rho_{ab}$ is ordered with the
+  **lower node label first** (row index $2 i_a + i_b$). The qubit basis is the
+  intertwiner basis fixed by `get_iota()` *together with* the node's leg order,
+  so it is only defined relative to the graph's edge list — save the graph with
+  the matrices.
 
 ## The general engine
 

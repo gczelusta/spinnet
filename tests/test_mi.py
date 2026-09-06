@@ -7,6 +7,7 @@ Runnable without pytest:  python tests/test_mi.py
 
 import pathlib
 import sys
+import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
@@ -88,6 +89,79 @@ def test_network_path_matches_dense_path():
     mi_forced = canon(sm.mutual_information_structure(net, G, dense_max_n=0))
     diff = max(abs(mi_forced[k] - canon(sm.mi_from_graph(G))[k]) for k in mi_forced)
     assert diff < 1e-12, diff
+
+
+def test_reduce_rho_matches_direct_contraction():
+    # single-node RDMs are derived by tracing the pair RDM instead of being
+    # contracted separately -- both routes must agree exactly
+    G = nx.complete_graph(5)
+    net = sm.flat_network(G)
+    psi = sm.contract_state(net)
+    for (a, b) in [(0, 1), (1, 3), (2, 4)]:
+        rho_ab = sm.rho_from_state(psi, [a, b])
+        for pos, v in enumerate((a, b)):
+            derived = sm.reduce_rho(rho_ab, [pos], n_sites=2)
+            direct = sm.rho_from_state(psi, [v])
+            assert np.allclose(derived, direct, atol=1e-12), (a, b, v)
+            # same via the network path (un-normalised RDM: compare normalised)
+            net_rho = sm.partial_trace(net, [v])
+            net_rho = net_rho / np.trace(net_rho).real
+            d = derived / np.trace(derived).real
+            assert np.allclose(d, net_rho, atol=1e-12), (a, b, v)
+    # tracing nothing is a no-op
+    rho_ab = sm.rho_from_state(psi, [0, 1])
+    assert np.allclose(sm.reduce_rho(rho_ab, [0, 1], n_sites=2), rho_ab)
+
+
+def test_rdm_structure_save_load_and_expectations():
+    G = nx.complete_graph(5)
+    net = sm.flat_network(G)
+    rdms = sm.rdm_structure(net, G)
+
+    # every node and every edge is present, unit trace, Hermitian, PSD
+    assert set(rdms) == {(v,) for v in G.nodes()} | {tuple(sorted(e)) for e in G.edges()}
+    for key, rho in rdms.items():
+        d = 2 ** len(key)
+        assert rho.shape == (d, d), key
+        assert abs(np.trace(rho) - 1) < 1e-12, key
+        assert np.allclose(rho, rho.conj().T, atol=1e-12), key
+        assert np.linalg.eigvalsh(rho).min() > -1e-12, key
+
+    # MI reconstructed from the stored matrices == the contracted MI structure
+    mi_direct = sm.mi_from_graph(G)
+    mi_stored = sm.mi_from_rdms(rdms)
+    for e, val in mi_direct.items():
+        assert abs(mi_stored[tuple(sorted(e))] - val) < 1e-12, e
+
+    # a single-site expectation value agrees with the same operator (x) identity
+    # evaluated in the pair RDM -- i.e. the site ordering convention holds
+    sz = np.diag([1.0, -1.0])
+    eye = np.eye(2)
+    for (a, b) in [(0, 1), (2, 4)]:
+        assert abs(sm.expect(rdms[(a, b)], np.eye(4)) - 1) < 1e-12
+        assert abs(sm.expect(rdms[(a,)], sz)
+                   - sm.expect(rdms[(a, b)], np.kron(sz, eye))) < 1e-12
+        assert abs(sm.expect(rdms[(b,)], sz)
+                   - sm.expect(rdms[(a, b)], np.kron(eye, sz))) < 1e-12
+
+    # round-trip through disk
+    with tempfile.TemporaryDirectory() as d:
+        path = sm.save_rdms(pathlib.Path(d) / "k5", rdms, G=G, note="test")
+        back, meta = sm.load_rdms(path)
+        assert set(back) == set(rdms)
+        for key in rdms:
+            assert np.allclose(back[key], rdms[key], atol=0), key
+        assert meta["note"] == "test" and meta["n_nodes"] == 5
+        G2 = nx.from_graph6_bytes(meta["graph6"].encode())
+        assert nx.is_isomorphic(G, G2) and sorted(G2.edges()) == sorted(G.edges())
+
+    # symmetric mode: one pair per orbit (K5 is edge-transitive -> a single one)
+    reps = sm.rdm_structure(net, G, symmetric=True)
+    pair_keys = [k for k in reps if len(k) == 2]
+    assert len(pair_keys) == 1
+    mi_reps = sm.mi_from_rdms(reps)
+    for key, val in mi_reps.items():
+        assert abs(val - mi_stored[key]) < 1e-12, key
 
 
 def test_engine_optional():

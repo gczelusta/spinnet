@@ -1,8 +1,8 @@
 # Method
 
 How the library computes exact entropies and MI without ever building the
-$2^N$ state (unless that is the cheap option), and how graph symmetry turns
-$O(N + E)$ contractions into $O(\#\text{orbits})$.
+$2^N$ state (unless that is the cheap option), and how marginalisation plus
+graph symmetry turn $O(N + E)$ contractions into $O(\#\text{pair orbits})$.
 
 ## Reduced density matrices from the doubled network
 
@@ -33,9 +33,9 @@ normalised.
 
 ## The hybrid strategy
 
-Computing a full MI structure needs $N$ single-node RDMs and up to
-$\binom{N}{2}$ pair RDMs. Two regimes (`spinnet_mi.entropy._entropy_fn`,
-switched by `dense_max_n`, default 27):
+Computing a full MI structure needs up to $\binom{N}{2}$ pair RDMs (only $E$ of
+them when just the edge MI is wanted). Two regimes
+(`spinnet_mi.entropy._rho_fn`, switched by `dense_max_n`, default 27):
 
 - **$N \le$ `dense_max_n` — dense-once:** contract $|\Psi\rangle$ a single
   time into a dense tensor (`contract_state`), then every RDM is a trivial
@@ -49,6 +49,28 @@ switched by `dense_max_n`, default 27):
     thousands of times more than the tiny contraction it optimises. For one genuinely
     large, high-treewidth contraction you can still pass an explicit
     `cotengra` optimizer via `optimize=`.
+
+## Only the pair RDMs are contracted
+
+$I(a\!:\!b) = S(a) + S(b) - S(ab)$ needs the two single-node states as well —
+but they are *marginals* of the pair state,
+
+$$
+\rho_a = \mathrm{Tr}_b\,\rho_{ab},
+$$
+
+a trace over one qubit of a $4\times4$ matrix (`spinnet_mi.network.reduce_rho`),
+which costs nothing next to a contraction. So the structure functions contract
+**pair RDMs only** and read every single-node entropy off the first pair that
+contains that node; the $N$ separate single-node contractions of the naive
+scheme disappear. This is exact — the same matrix the direct contraction would
+return, to machine precision.
+
+The saving is largest exactly where contractions are expensive: on the
+per-RDM network path a plain edge scan drops from $N + E$ to $E$ contractions
+($\approx 1.3\times$ at 4-regular $E = 2N$), and combined with the orbit
+reduction below a vertex- and edge-transitive graph goes from two contractions
+to **one** ($\approx 2\times$ measured on $W(8,2)$ and $W(12,2)$).
 
 ## Symmetry reduction
 
@@ -64,10 +86,14 @@ The `*_symmetric` functions exploit this exactly:
    (via `pynauty`);
 2. partition node pairs into orbits with a union-find closure over the
    generators (`pair_orbit_reps`);
-3. contract **one representative RDM per orbit** and broadcast the entropy to
-   the whole orbit.
+3. contract **one representative pair RDM per pair-orbit** and broadcast the
+   entropy to the whole orbit;
+4. trace each of those RDMs down to its two endpoints and broadcast the
+   single-node entropies over their node orbits. Every node orbit is reached
+   this way: each node lies on some edge, and automorphisms map edges to edges,
+   so an endpoint of some pair-orbit representative lies in its orbit.
 
-This is $O(\#\text{orbits})$ contractions — $O(1)$ on vertex-/edge-transitive
+This is $O(\#\text{pair orbits})$ contractions — $O(1)$ on vertex-/edge-transitive
 graphs — and degrades gracefully to the plain scan when
 $\mathrm{Aut}(\Gamma)$ is trivial. The reduction is *exact*: it returns
 identical values to the plain scan, not approximations.

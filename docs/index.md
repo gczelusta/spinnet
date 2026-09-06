@@ -29,8 +29,12 @@ preparation) and reproduces all of its numerics.
 - **Symmetry reduction.** Reduced states on automorphism-equivalent node sets
   are unitarily equivalent, so entropies are constant on orbits of
   $\mathrm{Aut}(\Gamma)$: the `*_symmetric` functions compute **one RDM per
-  node-/pair-orbit** (found via `nauty`) and broadcast — $O(\#\text{orbits})$
+  pair-orbit** (found via `nauty`) and broadcast — $O(\#\text{orbits})$
   contractions, i.e. $O(1)$ on vertex-/edge-transitive graphs.
+- **Pair RDMs only.** The single-node states are never contracted separately:
+  $\rho_a = \mathrm{Tr}_b\,\rho_{ab}$ is a trace of a $4\times4$ matrix, so the
+  MI structure of a vertex- and edge-transitive graph costs a **single**
+  contraction.
 
 The two pipelines (plain and symmetry-reduced) are independent and agree to
 machine precision — a built-in cross-check of both the code and the

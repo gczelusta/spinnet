@@ -12,7 +12,7 @@ import networkx as nx
 import pynauty
 import quimb.tensor as qtn
 
-from .entropy import _entropy_fn
+from .entropy import _rho_fn, _site_entropy, entropy_from_rho
 from .network import flat_network
 
 
@@ -101,10 +101,14 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
     '''
     Symmetry-reduced exact MI: identical result to
     `entropy.mutual_information_structure`, but uses Aut(G) to contract only ONE
-    representative reduced density matrix per node-orbit and per pair-orbit,
-    i.e. O(#orbits) contractions instead of O(N) + O(E). On vertex-/edge-
-    transitive graphs the number of orbits is O(1), so the cost per graph
-    collapses to a few contractions.
+    representative reduced density matrix per pair-orbit, i.e. O(#pair orbits)
+    contractions instead of O(N) + O(E). On vertex-/edge-transitive graphs the
+    number of orbits is O(1), so the cost per graph collapses to a single
+    contraction.
+
+    The single-node states are never contracted separately: rho_a = Tr_b rho_ab
+    for any computed pair (a, b), and every node orbit is hit that way, since
+    each node lies on some edge and edges map to edges under Aut(G).
 
     Falls back gracefully to the full scan when Aut(G) is trivial (every node/
     pair is its own orbit), giving the same numbers, just without the speedup.
@@ -123,36 +127,44 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
         mutual_information_structure.
     '''
     N = G.number_of_nodes()
-    ent = _entropy_fn(net, N, dense_max_n, optimize, ask_before_contract=ask_before_contract, progbar=progbar)
+    rho = _rho_fn(net, N, dense_max_n, optimize,
+                  ask_before_contract=ask_before_contract, progbar=progbar)
 
     # Automorphism generators and node orbits of the PROBED graph G.
     generators, node_orbits = _autgrp(G)
 
     Gp = nx.complete_graph(N) if full else G
 
-    # Single-node entropies: compute once per node-orbit, broadcast.
-    ent1 = {}
-    ent1_rep = {}
-    for v in Gp.nodes():
-        r = node_orbits[v]
-        if r not in ent1_rep:
-            ent1_rep[r] = ent([r])
-        ent1[v] = ent1_rep[r]
-
-    # Pair entropies: compute once per pair-orbit, broadcast.
     def canon(e):
         a, b = e
         return (a, b) if a <= b else (b, a)
 
+    # Pair entropies: contract one representative RDM per pair-orbit and
+    # broadcast. Each such RDM also yields both of its single-node entropies
+    # (by tracing), which are broadcast over their node orbits.
     edges_canon = [canon(e) for e in Gp.edges()]
     orbit_rep = pair_orbit_reps(edges_canon, generators)
+    ent1_rep = {}
     ent2_rep = {}
     ent2 = {}
     for c in edges_canon:
         r = orbit_rep[c]
         if r not in ent2_rep:
-            ent2_rep[r] = ent(list(r))
+            rho_ab = rho(list(r))
+            ent2_rep[r] = entropy_from_rho(rho_ab)
+            for pos, o in enumerate((node_orbits[r[0]], node_orbits[r[1]])):
+                if o not in ent1_rep:
+                    ent1_rep[o] = _site_entropy(rho_ab, pos)
         ent2[c] = ent2_rep[r]
+
+    # Single-node entropies: every node orbit is normally covered above; a node
+    # orbit touching no pair (isolated nodes only) falls back to its own RDM.
+    ent1 = {}
+    for v in Gp.nodes():
+        o = node_orbits[v]
+        if o not in ent1_rep:
+            ent1_rep[o] = entropy_from_rho(rho([o]))
+        ent1[v] = ent1_rep[o]
 
     mi = dict()
     for e in Gp.edges():

@@ -11,7 +11,8 @@ import numpy as np
 import quimb.tensor as qtn
 
 from .network import (contract_state, edges_to_pairs, flat_network,
-                      get_path_optimizer, partial_trace)
+                      get_path_optimizer, partial_trace, reduce_rho,
+                      rho_from_state)
 
 
 def entropy_from_rho(rho: np.ndarray, base: float = 2) -> float:
@@ -52,12 +53,7 @@ def entropy_from_state(psi: qtn.Tensor, keep: list[int], base: float = 2) -> flo
     Returns:
         float: von Neumann entropy of the reduced state on `keep`.
     '''
-    keep = sorted(keep)
-    row = [f'k{i}' for i in keep]
-    col = [f'k{i}_b' for i in keep]
-    bra = psi.conj().reindex({f'k{i}': f'k{i}_b' for i in keep})
-    rho = (psi & bra).contract(output_inds=row + col).to_dense(row, col)
-    return entropy_from_rho(rho, base)
+    return entropy_from_rho(rho_from_state(psi, keep), base)
 
 
 def entropy(net: qtn.TensorNetwork, nodes: list[int], boundary: list[int] = None,
@@ -110,19 +106,44 @@ def mutual_info(net: qtn.TensorNetwork, nodesA: list[int], nodesB: list[int],
                       optimize=optimize))
 
 
-def _entropy_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize, ask_before_contract: bool = False, progbar: bool = False):
+def _rho_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize,
+            ask_before_contract: bool = False, progbar: bool = False):
     '''
-    Pick the entropy strategy for computing MANY entropies on one state:
+    Pick the strategy for computing MANY reduced density matrices on one state:
     - N <= dense_max_n: contract |Psi> ONCE and trace each RDM from it (fast).
     - otherwise: contract each RDM directly from the network (scales past 2^N).
-    Returns a callable `ent(nodes) -> float`.
+    Returns a callable `rho(nodes) -> np.ndarray` (row/col in sorted node order).
     '''
     if N <= dense_max_n:
         psi = contract_state(net)
-        return lambda nodes: entropy_from_state(psi, list(nodes))
+        return lambda nodes: rho_from_state(psi, list(nodes))
     if optimize is None:
         optimize = get_path_optimizer()
-    return lambda nodes: entropy(net, list(nodes), optimize=optimize, ask_before_contract=ask_before_contract, progbar=progbar)
+    return lambda nodes: partial_trace(net, list(nodes), optimize=optimize,
+                                       ask_before_contract=ask_before_contract,
+                                       progbar=progbar)
+
+
+def _entropy_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize, ask_before_contract: bool = False, progbar: bool = False):
+    '''
+    Pick the entropy strategy for computing MANY entropies on one state
+    (thin wrapper over _rho_fn). Returns a callable `ent(nodes) -> float`.
+    '''
+    rho = _rho_fn(net, N, dense_max_n, optimize,
+                  ask_before_contract=ask_before_contract, progbar=progbar)
+    return lambda nodes: entropy_from_rho(rho(nodes))
+
+
+def _site_entropy(rho_ab: np.ndarray, pos: int, base: float = 2) -> float:
+    '''
+    Entropy of ONE site of a pair density matrix, by tracing out the other one:
+    S(a) from rho_ab instead of a second contraction (see network.reduce_rho).
+
+    `rho_ab` is ordered as returned by partial_trace / rho_from_state, so
+    pos 0 is the lower node label and pos 1 the higher one. Called only for
+    nodes whose entropy is not known yet -- on later pairs it is skipped.
+    '''
+    return entropy_from_rho(reduce_rho(rho_ab, [pos], n_sites=2), base)
 
 
 def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
@@ -131,9 +152,13 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
     '''
     Mutual information for each edge of G (or each node pair if full=True).
 
+    Only the PAIR density matrices are contracted: the single-node ones are
+    obtained by tracing them (rho_a = Tr_b rho_ab), which costs nothing. This
+    removes the N single-node contractions entirely -- see _pair_entropies.
+
     Contracts the state ONCE and reuses it for every reduced density matrix when
     N <= dense_max_n (far faster); for larger N falls back to per-RDM network
-    contraction. See _entropy_fn.
+    contraction. See _rho_fn.
 
     Args:
         net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
@@ -151,10 +176,22 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
     N = G.number_of_nodes()
     if full:
         G = nx.complete_graph(N)
-    ent = _entropy_fn(net, N, dense_max_n, optimize, ask_before_contract=ask_before_contract, progbar=progbar)
+    rho = _rho_fn(net, N, dense_max_n, optimize,
+                  ask_before_contract=ask_before_contract, progbar=progbar)
 
-    ent1 = {n: ent([n]) for n in G.nodes()}
-    ent2 = {e: ent(e) for e in G.edges()}
+    ent1, ent2 = {}, {}
+    for e in G.edges():
+        a, b = (e[0], e[1]) if e[0] <= e[1] else (e[1], e[0])
+        rho_ab = rho((a, b))
+        ent2[e] = entropy_from_rho(rho_ab)
+        if a not in ent1:
+            ent1[a] = _site_entropy(rho_ab, 0)
+        if b not in ent1:
+            ent1[b] = _site_entropy(rho_ab, 1)
+    # Nodes touched by no edge (none on a 4-regular graph) still need their own.
+    for v in G.nodes():
+        if v not in ent1:
+            ent1[v] = entropy_from_rho(rho([v]))
     return {e: ent1[e[0]] + ent1[e[1]] - ent2[e] for e in G.edges()}
 
 

@@ -26,7 +26,9 @@ from .entropy import (entropy, entropy_from_rho, entropy_from_state,
                       mutual_information_structure)
 from .network import (contract_state, edges_to_pairs, flat_network,
                       get_network, get_path_optimizer, get_state_tensor,
-                      pairs_to_edges, partial_trace)
+                      pairs_to_edges, partial_trace, reduce_rho,
+                      rho_from_state)
+from .rdms import (expect, load_rdms, mi_from_rdms, rdm_structure, save_rdms)
 from .symmetry import (is_edge_transitive, is_vertex_transitive,
                        mi_from_graph_symmetric,
                        mutual_information_structure_symmetric, pair_orbit_reps)
@@ -39,8 +41,10 @@ __all__ = [
     "get_iota", "singlet",
     "edges_to_pairs", "pairs_to_edges", "get_network", "flat_network",
     "contract_state", "get_state_tensor", "partial_trace", "get_path_optimizer",
+    "rho_from_state", "reduce_rho",
     "entropy", "entropy_from_rho", "entropy_from_state", "mutual_info",
     "mutual_information_structure", "mi_from_graph",
+    "rdm_structure", "mi_from_rdms", "expect", "save_rdms", "load_rdms",
     "is_vertex_transitive", "is_edge_transitive", "pair_orbit_reps",
     "mutual_information_structure_symmetric", "mi_from_graph_symmetric",
     "draw_mi_graph", "stats_of_mi", "mi_to_json",

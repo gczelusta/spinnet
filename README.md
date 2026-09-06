@@ -27,9 +27,14 @@ symmetry"* (Czelusta, in preparation) and reproduces all of its numerics.
 - **Symmetry reduction.** Reduced states on automorphism-equivalent node sets
   are unitarily equivalent, so entropies are constant on orbits of
   $\mathrm{Aut}(\Gamma)$: the `*_symmetric` functions compute **one RDM per
-  node-/pair-orbit** (found via `nauty`) and broadcast — $O(\#\text{orbits})$
+  pair-orbit** (found via `nauty`) and broadcast — $O(\#\text{orbits})$
   contractions, i.e. $O(1)$ on vertex-/edge-transitive graphs. Exact, and it
   degrades gracefully to the plain scan for asymmetric graphs.
+- **Pair RDMs only.** The single-node states are never contracted separately:
+  $\rho_a = \mathrm{Tr}_b\,\rho_{ab}$ is a trace of a $4\times4$ matrix. That
+  removes $N$ (resp. one per node-orbit) contractions — up to $2\times$ faster
+  on a vertex- and edge-transitive graph, where the whole MI structure is now a
+  **single** contraction.
 
 The two pipelines (plain and symmetry-reduced) are independent and agree to
 machine precision — a built-in cross-check of both the code and the
@@ -87,6 +92,26 @@ I = sm.mutual_info(net, [0], [6])           # I(0:6)
 rho = sm.partial_trace(net, keep=[0, 6])    # un-normalised RDM
 ```
 
+Save the reduced density matrices themselves and reuse them for anything else
+(expectation values, correlators, purities) without contracting again:
+
+```python
+rdms = sm.rdm_structure(net, G, full=True)  # {(v,): 2x2, (a,b): 4x4}, unit trace
+sm.save_rdms("w62.npz", rdms, G=G)
+
+rdms, meta = sm.load_rdms("w62.npz")        # later session
+sz = np.diag([1.0, -1.0])
+sm.expect(rdms[(0,)], sz)                   # <sigma_z> on node 0
+sm.expect(rdms[(0, 1)], np.kron(sz, sz))    # <sigma_z sigma_z> across an edge
+sm.mi_from_rdms(rdms)                       # the MI structure, for free
+```
+
+Note that `rdm_structure(..., symmetric=True)` returns *orbit representatives
+only*: an omitted RDM is unitarily equivalent to its representative (same
+spectrum, same entropy) but **not the same matrix**, so representatives are
+valid for spectral quantities and wrong for the expectation value of a
+specific operator elsewhere in the orbit.
+
 The general symbolic+numeric engine for **arbitrary spins and holonomies**
 (Wigner 4j intertwiners, $SU(2)$ holonomy tensors, `SpinNetwork`) lives in
 `spinnet_mi.engine` (requires the `engine` extra).
@@ -99,6 +124,9 @@ The general symbolic+numeric engine for **arbitrary spins and holonomies**
 - Every link carries the singlet `(|01> - |10>)/sqrt(2)`; the bundled
   4-valent $j=1/2$ intertwiner basis is orthonormal.
 - Entropies/MI are in **bits** (base-2 logarithms) by default.
+- Stored RDMs have unit trace; a pair RDM is ordered with the **lower node
+  label first**. The qubit basis depends on the node's leg order, hence on the
+  graph's edge list — save the graph together with the matrices.
 
 ## Documentation
 

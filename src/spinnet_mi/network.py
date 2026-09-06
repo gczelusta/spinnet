@@ -141,6 +141,68 @@ def contract_state(net: qtn.TensorNetwork) -> qtn.Tensor:
     return psi
 
 
+def rho_from_state(psi: qtn.Tensor, keep: list[int]) -> np.ndarray:
+    '''
+    Reduced density matrix of `keep`, traced from a pre-contracted dense state
+    tensor `psi` (see contract_state). The bra is psi.conj() with only the kept
+    legs renamed, so the complementary legs are summed (traced).
+
+    Args:
+        psi (qtn.Tensor): dense, normalised state tensor from contract_state,
+            with open indices k0..k{N-1}.
+        keep (list[int]): node indices of the kept subsystem.
+
+    Returns:
+        np.ndarray: reduced density matrix, row/col ordered by sorted node index.
+    '''
+    keep = sorted(keep)
+    row = [f'k{i}' for i in keep]
+    col = [f'k{i}_b' for i in keep]
+    bra = psi.conj().reindex({f'k{i}': f'k{i}_b' for i in keep})
+    rho = (psi & bra).contract(output_inds=row + col)
+    return rho.to_dense(row, col)
+
+
+def reduce_rho(rho: np.ndarray, keep_positions: list[int],
+               n_sites: int = None) -> np.ndarray:
+    '''
+    Trace a dense multi-qubit reduced density matrix down to a subset of its
+    sites -- a pure array operation, no contraction.
+
+    This is what makes the single-node RDMs free: rho_a = Tr_b rho_ab, so the
+    *_structure functions contract only the PAIR density matrices and obtain
+    every single-node one by tracing a 4x4 matrix.
+
+    Args:
+        rho (np.ndarray): density matrix of `n_sites` qubits, shape
+            (2**n, 2**n), row/col ordered as in partial_trace / rho_from_state
+            (i.e. by sorted node index).
+        keep_positions (list[int]): POSITIONS (0-based, within rho's own site
+            ordering -- not node labels) of the sites to keep.
+        n_sites (int): number of qubits in rho; inferred from its shape if None.
+
+    Returns:
+        np.ndarray: reduced density matrix on the kept positions, shape
+        (2**k, 2**k). Normalisation is inherited (the trace is unchanged).
+    '''
+    if n_sites is None:
+        n_sites = int(round(np.log2(rho.shape[0])))
+    keep = sorted(keep_positions)
+    if len(keep) == n_sites:
+        return rho
+    # Row/col letters per site; traced sites share one letter (-> summed).
+    row = [chr(ord('a') + i) for i in range(n_sites)]
+    col = [chr(ord('A') + i) for i in range(n_sites)]
+    for i in range(n_sites):
+        if i not in keep:
+            col[i] = row[i]
+    out = ''.join(row[i] for i in keep) + ''.join(col[i] for i in keep)
+    subs = ''.join(row) + ''.join(col) + '->' + out
+    reduced = np.einsum(subs, rho.reshape((2,) * (2 * n_sites)))
+    d = 2 ** len(keep)
+    return reduced.reshape(d, d)
+
+
 def get_state_tensor(network: qtn.TensorNetwork, normalize: bool = True) -> np.ndarray:
     '''
     Get the dense state vector from the tensor network.
