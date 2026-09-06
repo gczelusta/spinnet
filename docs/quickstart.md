@@ -111,6 +111,39 @@ np.trace(rdms[(0,)] @ rdms[(0,)]).real      # purity
 sm.mi_from_rdms(rdms)                       # the whole MI structure, for free
 ```
 
+### Long runs: checkpointing and resuming
+
+Pass `save_path` and the RDMs are written to disk **as they are computed**,
+every `checkpoint_every` pairs and once more on the way out — including when
+the run is interrupted with Ctrl-C or dies with an error. Each write is atomic
+(temporary file + `os.replace`), so the file on disk is never half-written: it
+is always a complete, loadable set of RDMs, just of a subset of the pairs.
+
+```python
+rdms = sm.rdm_structure(net, G, full=True, save_path="w82.npz",
+                        checkpoint_every=5)     # ^C-safe
+```
+
+```python
+rdms, meta = sm.load_rdms("w82.npz")
+meta["complete"], meta["n_pairs"]           # (False, 113) after an interrupt
+sm.mi_from_rdms(rdms)                       # the pairs that did get computed
+```
+
+A partial file is self-consistent — the single-node RDMs of a pair are stored
+with it — so everything (`mi_from_rdms`, `expect`, purities) works on what is
+there. Re-running with the same `save_path` loads it and contracts **only the
+missing pairs**:
+
+```python
+rdms = sm.rdm_structure(net, G, full=True, save_path="w82.npz")   # resumes
+```
+
+Resuming refuses a file belonging to a different graph (`ValueError`): the
+qubit basis is defined relative to the graph, so RDMs of two graphs must not be
+mixed. Pass `resume=False` to recompute from scratch, or `checkpoint_every=0`
+to write only on exit.
+
 !!! warning "Orbit representatives are not the same matrix"
     `rdm_structure(..., symmetric=True)` contracts one RDM per orbit of
     $\mathrm{Aut}(\Gamma)$ and returns *only those representatives*. That is

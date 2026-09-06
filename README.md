@@ -106,6 +106,17 @@ sm.expect(rdms[(0, 1)], np.kron(sz, sz))    # <sigma_z sigma_z> across an edge
 sm.mi_from_rdms(rdms)                       # the MI structure, for free
 ```
 
+For a long run, `save_path` checkpoints the RDMs as they are computed (atomic
+writes, so the file is always valid — a partial set of RDMs after a Ctrl-C, not
+a corrupt file) and a re-run with the same path resumes it, contracting only
+the missing pairs:
+
+```python
+rdms = sm.rdm_structure(net, G, full=True, save_path="w62.npz",
+                        checkpoint_every=5)
+_, meta = sm.load_rdms("w62.npz")           # meta["complete"], meta["n_pairs"]
+```
+
 Note that `rdm_structure(..., symmetric=True)` returns *orbit representatives
 only*: an omitted RDM is unitarily equivalent to its representative (same
 spectrum, same entropy) but **not the same matrix**, so representatives are

@@ -26,6 +26,9 @@ Typical use:
 
     rdms = rdm_structure(net, G)              # contract once
     save_rdms("k5.npz", rdms, G=G)
+
+    # long run: write a valid file as it goes, and pick it up again after a kill
+    rdms = rdm_structure(net, G, full=True, save_path="k5.npz")
     ...
     rdms, meta = load_rdms("k5.npz")          # later session, no contraction
     mi = mi_from_rdms(rdms)                   # the MI structure, for free
@@ -35,6 +38,7 @@ Typical use:
 """
 
 import json
+import os
 
 import networkx as nx
 import numpy as np
@@ -55,10 +59,16 @@ def _unit_trace(rho: np.ndarray) -> np.ndarray:
     return rho / np.trace(rho).real
 
 
+def _graph6(G: nx.Graph) -> str:
+    return nx.to_graph6_bytes(G, header=False).strip().decode()
+
+
 def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
                   symmetric: bool = False, optimize=None, dense_max_n: int = 27,
-                  ask_before_contract: bool = False,
-                  progbar: bool = False) -> dict[tuple[int, ...], np.ndarray]:
+                  ask_before_contract: bool = False, progbar: bool = False,
+                  save_path=None, checkpoint_every: int = 10,
+                  resume: bool = True, meta: dict = None
+                  ) -> dict[tuple[int, ...], np.ndarray]:
     '''
     All one- and two-node reduced density matrices of the state, keyed by node
     tuple: `(v,)` for a single node (2x2) and `(a, b)` with a < b for a pair
@@ -66,6 +76,13 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
 
     Same contraction strategy and cost as the MI structure functions: only the
     PAIR RDMs are contracted, the single-node ones are traced out of them.
+
+    Pass `save_path` for a long run: the results computed so far are written to
+    that `.npz` every `checkpoint_every` pairs (and once more on exit, including
+    when the run is interrupted by Ctrl-C or an error), each write being atomic
+    (temporary file + `os.replace`), so the file on disk is always a complete,
+    loadable set of RDMs -- just of a subset of the pairs. Re-running with the
+    same `save_path` loads it and computes only what is missing.
 
     Args:
         net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
@@ -85,14 +102,24 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
         dense_max_n (int): contract the dense 2^N state once up to this N.
         ask_before_contract (bool): pause before each contraction.
         progbar (bool): show a progress bar.
+        save_path (str or Path): checkpoint file. Written incrementally; also
+            read back first when `resume`.
+        checkpoint_every (int): write the file after this many newly computed
+            pairs (default 10; <= 0 disables intermediate writes, leaving only
+            the one on exit).
+        resume (bool): if True (default) and `save_path` exists, load it and
+            skip the pairs it already holds. The RDMs found there are kept in
+            the result even if the current call would not have computed them,
+            so a checkpoint is never truncated by a narrower re-run.
+        meta (dict): extra metadata to store in the file (see save_rdms).
 
     Returns:
         dict[tuple[int, ...], np.ndarray]: node tuple -> reduced density matrix.
+
+    Raises:
+        ValueError: if `save_path` holds RDMs of a different graph.
     '''
     N = G.number_of_nodes()
-    rho = _rho_fn(net, N, dense_max_n, optimize,
-                  ask_before_contract=ask_before_contract, progbar=progbar)
-
     Gp = nx.complete_graph(N) if full else G
     pairs = sorted({_canon(e) for e in Gp.edges()})
 
@@ -103,24 +130,61 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
         pairs = sorted(set(orbit_rep.values()))
 
     out: dict[tuple[int, ...], np.ndarray] = {}
-    for (a, b) in pairs:
-        rho_ab = _unit_trace(rho((a, b)))
-        out[(a, b)] = rho_ab
-        # Single-node RDMs are marginals of the pair -- no extra contraction.
-        if (a,) not in out:
-            out[(a,)] = reduce_rho(rho_ab, [0], n_sites=2)
-        if (b,) not in out:
-            out[(b,)] = reduce_rho(rho_ab, [1], n_sites=2)
+    if save_path is not None and resume and os.path.exists(_npz_path(save_path)):
+        out, old_meta = load_rdms(_npz_path(save_path))
+        old_g6 = old_meta.get("graph6")
+        if old_g6 is not None and old_g6 != _graph6(G):
+            raise ValueError(
+                f"{_npz_path(save_path)} holds RDMs of a different graph "
+                f"(graph6 {old_g6!r} != {_graph6(G)!r}); the qubit basis is "
+                "defined relative to the graph, so they cannot be mixed. "
+                "Use another path or resume=False.")
+        pairs = [pair for pair in pairs if pair not in out]
 
-    # Nodes reached by no computed pair: isolated ones in the plain case, and
-    # whole node orbits untouched by a pair representative in the symmetric one.
-    if symmetric:
-        covered = {node_orbits[k[0]] for k in out if len(k) == 1}
-        missing = sorted({node_orbits[v] for v in Gp.nodes()} - covered)
-    else:
-        missing = [v for v in Gp.nodes() if (v,) not in out]
-    for v in missing:
-        out[(v,)] = _unit_trace(rho([v]))
+    # Contract the state only if there is anything left to do (this is the
+    # expensive step below dense_max_n, and a finished checkpoint skips it).
+    rho = None
+
+    def get_rho(nodes):
+        nonlocal rho
+        if rho is None:
+            rho = _rho_fn(net, N, dense_max_n, optimize,
+                          ask_before_contract=ask_before_contract,
+                          progbar=progbar)
+        return rho(nodes)
+
+    n_new = 0
+    completed = False
+    try:
+        for (a, b) in pairs:
+            rho_ab = _unit_trace(get_rho((a, b)))
+            out[(a, b)] = rho_ab
+            # Single-node RDMs are marginals of the pair -- no extra contraction.
+            if (a,) not in out:
+                out[(a,)] = reduce_rho(rho_ab, [0], n_sites=2)
+            if (b,) not in out:
+                out[(b,)] = reduce_rho(rho_ab, [1], n_sites=2)
+            n_new += 1
+            if (save_path is not None and checkpoint_every > 0
+                    and n_new % checkpoint_every == 0):
+                save_rdms(save_path, out, G=G, complete=False, **(meta or {}))
+
+        # Nodes reached by no computed pair: isolated ones in the plain case,
+        # and whole node orbits untouched by a pair representative in the
+        # symmetric one.
+        if symmetric:
+            covered = {node_orbits[k[0]] for k in out if len(k) == 1}
+            missing = sorted({node_orbits[v] for v in Gp.nodes()} - covered)
+        else:
+            missing = [v for v in Gp.nodes() if (v,) not in out]
+        for v in missing:
+            out[(v,)] = _unit_trace(get_rho([v]))
+        completed = True
+    finally:
+        # Also runs on KeyboardInterrupt / error: whatever was contracted is
+        # saved, and the file stays a valid (partial) set of RDMs.
+        if save_path is not None:
+            save_rdms(save_path, out, G=G, complete=completed, **(meta or {}))
     return out
 
 
@@ -180,10 +244,20 @@ def _str_to_key(name: str) -> tuple[int, ...]:
     return tuple(int(i) for i in name.split(","))
 
 
+def _npz_path(path) -> str:
+    path = os.fspath(path)
+    return path if path.endswith(".npz") else path + ".npz"
+
+
 def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
               G: nx.Graph = None, **meta) -> str:
     '''
     Save reduced density matrices to a compressed `.npz`.
+
+    The write is atomic -- a temporary file next to the target, then
+    `os.replace` -- so an interrupted save can never leave a truncated or
+    unreadable file in place of a good one. `rdm_structure(save_path=...)` uses
+    this to checkpoint a long run.
 
     Pass the graph: the qubit basis is only defined relative to it (see the
     module docstring), and it is stored as a graph6 string so a later session
@@ -194,6 +268,8 @@ def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
         rdms (dict): as returned by `rdm_structure`.
         G (nx.Graph): graph the RDMs belong to (nodes labelled 0..N-1).
         **meta (Any): any extra JSON-serialisable metadata to store alongside.
+            `rdm_structure` sets `complete` (False in an intermediate
+            checkpoint), and `n_pairs` / `n_nodes_rdm` are added here.
 
     Returns:
         str: the path actually written.
@@ -203,30 +279,48 @@ def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
     payload = {_key_to_str(k): np.asarray(v) for k, v in rdms.items()}
     info = dict(meta)
     if G is not None:
-        info["graph6"] = nx.to_graph6_bytes(G, header=False).strip().decode()
+        info["graph6"] = _graph6(G)
         info["n_nodes"] = G.number_of_nodes()
+    info["n_pairs"] = sum(1 for k in rdms if len(k) == 2)
+    info["n_nodes_rdm"] = sum(1 for k in rdms if len(k) == 1)
     info.setdefault("normalisation", "unit trace")
     info.setdefault("basis", "intertwiner qubit per node; pair (a,b) ordered a<b")
     info.setdefault("spinnet_mi_version", __version__)
     payload["__meta__"] = np.array(json.dumps(info))
 
-    path = str(path)
-    np.savez_compressed(path, **payload)
-    return path if path.endswith(".npz") else path + ".npz"
+    path = _npz_path(path)
+    tmp = f"{path}.part{os.getpid()}"
+    try:
+        with open(tmp, "wb") as fh:
+            np.savez_compressed(fh, **payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)   # atomic: the old file survives until this point
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return path
 
 
 def load_rdms(path) -> tuple[dict[tuple[int, ...], np.ndarray], dict]:
     '''
     Load reduced density matrices written by `save_rdms`.
 
+    A file left behind by an interrupted `rdm_structure(save_path=...)` run
+    loads exactly like a finished one -- it simply holds fewer pairs, and its
+    metadata says `complete: False`.
+
     Args:
-        path (str or Path): the `.npz` file.
+        path (str or Path): the `.npz` file (the extension may be omitted).
 
     Returns:
         tuple: (rdms, meta) -- the dict keyed by node tuple, and the metadata
         dict (including `graph6`, if the graph was passed to `save_rdms`).
     '''
-    with np.load(str(path), allow_pickle=False) as z:
+    path = os.fspath(path)
+    if not os.path.exists(path):
+        path = _npz_path(path)
+    with np.load(path, allow_pickle=False) as z:
         meta = json.loads(str(z["__meta__"])) if "__meta__" in z.files else {}
         rdms = {_str_to_key(k): z[k] for k in z.files if not k.startswith("__")}
     return rdms, meta

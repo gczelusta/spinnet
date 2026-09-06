@@ -164,6 +164,63 @@ def test_rdm_structure_save_load_and_expectations():
         assert abs(val - mi_stored[key]) < 1e-12, key
 
 
+def test_rdm_checkpoint_resume_after_interrupt():
+    G = nx.complete_graph(5)
+    net = sm.flat_network(G)
+    reference = sm.rdm_structure(net, G, full=True)          # 10 pairs, 5 nodes
+
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d) / "k5_full.npz"
+
+        # simulate a kill part-way through: blow up on the 4th pair
+        original = sm.rdms._unit_trace
+        calls = []
+
+        def exploding(rho):
+            calls.append(1)
+            if len(calls) > 3:
+                raise RuntimeError("simulated interrupt")
+            return original(rho)
+
+        sm.rdms._unit_trace = exploding
+        try:
+            sm.rdm_structure(net, G, full=True, save_path=path,
+                             checkpoint_every=1)
+            raise AssertionError("the simulated interrupt did not fire")
+        except RuntimeError:
+            pass
+        finally:
+            sm.rdms._unit_trace = original
+
+        # the file left behind is a valid, self-consistent set of RDMs
+        partial, meta = sm.load_rdms(path)
+        assert meta["complete"] is False
+        assert 0 < meta["n_pairs"] < 10
+        for key, rho in partial.items():
+            assert abs(np.trace(rho) - 1) < 1e-12, key
+            assert np.allclose(rho, reference[key], atol=1e-12), key
+        mi_partial = sm.mi_from_rdms(partial)                # endpoints present
+        assert len(mi_partial) == meta["n_pairs"]
+
+        # resuming completes it, and only the missing pairs are contracted
+        done = sm.rdm_structure(net, G, full=True, save_path=path,
+                                checkpoint_every=1)
+        assert set(done) == set(reference)
+        for key in reference:
+            assert np.allclose(done[key], reference[key], atol=1e-12), key
+        back, meta = sm.load_rdms(path)
+        assert meta["complete"] is True and meta["n_pairs"] == 10
+        assert set(back) == set(reference)
+
+        # a checkpoint of another graph must not be silently mixed in
+        try:
+            sm.rdm_structure(sm.flat_network(nx.circulant_graph(6, [1, 2])),
+                             nx.circulant_graph(6, [1, 2]), save_path=path)
+            raise AssertionError("expected a graph-mismatch error")
+        except ValueError as exc:
+            assert "different graph" in str(exc)
+
+
 def test_engine_optional():
     # engine (sympy) is optional; if importable, its iota must be orthonormal
     try:
