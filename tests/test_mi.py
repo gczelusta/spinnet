@@ -221,6 +221,44 @@ def test_rdm_checkpoint_resume_after_interrupt():
             assert "different graph" in str(exc)
 
 
+def test_orbit_map_expands_symmetric_rdms():
+    G = nx.circulant_graph(6, [1, 2])       # octahedron: vertex- and edge-transitive
+    net = sm.flat_network(G)
+    reps = sm.rdm_structure(net, G, symmetric=True)
+
+    # one pair orbit + its endpoints, with canonical (smallest) representatives
+    assert set(reps) == {(0,), (1,), (0, 1)}
+
+    # the map covers every node and every edge, and points into what is stored
+    om = sm.orbit_map(G, reps)
+    assert set(om) == {(v,) for v in G.nodes()} | {tuple(sorted(e)) for e in G.edges()}
+    assert set(om.values()) <= set(reps)
+
+    # representatives are exact for spectral quantities...
+    full = sm.rdm_structure(net, G)
+    for key, rep in om.items():
+        assert np.allclose(np.linalg.eigvalsh(full[key]),
+                           np.linalg.eigvalsh(reps[rep]), atol=1e-12), key
+
+    # ...but are NOT the same matrix (they differ by a local unitary)
+    assert np.abs(full[(3,)] - reps[(0,)]).max() > 1e-3
+
+    # so the MI of every edge can be recovered from 3 stored matrices
+    mi_expanded = sm.mi_from_rdms(reps, G=G)
+    mi_direct = canon(sm.mi_from_graph(G))
+    assert set(mi_expanded) == set(mi_direct)
+    for key, val in mi_direct.items():
+        assert abs(mi_expanded[key] - val) < 1e-12, key
+
+    # same over all node pairs
+    reps_full = sm.rdm_structure(net, G, full=True, symmetric=True)
+    mi_full = sm.mi_from_rdms(reps_full, G=G, full=True)
+    mi_ref = canon(sm.mi_from_graph(G, full=True))
+    assert set(mi_full) == set(mi_ref)
+    for key, val in mi_ref.items():
+        assert abs(mi_full[key] - val) < 1e-12, key
+
+
 def test_engine_optional():
     # engine (sympy) is optional; if importable, its iota must be orthonormal
     try:
