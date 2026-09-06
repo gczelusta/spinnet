@@ -95,8 +95,13 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
             unitarily equivalent to its representative -- same spectrum, same
             entropy, same purity -- but NOT the same matrix, so a representative
             must not be used for the expectation value of a specific operator
-            somewhere else in its orbit. Use `symmetric=False` when you want the
-            matrices themselves everywhere.
+            somewhere else in its orbit. Use `symmetric=False` when you want
+            the matrices themselves everywhere; `orbit_map` says which
+            representative stands for which node/pair, and
+            `mi_from_rdms(..., G=G)` expands the reduced set to the MI of every
+            edge. Representatives are canonical (the smallest node/pair of each
+            orbit), so a vertex- and edge-transitive graph gives exactly one
+            pair, `(0, 1)`, and its two endpoints.
         optimize (str or cotengra optimizer): contraction path for the large-N
             path (default: get_path_optimizer()).
         dense_max_n (int): contract the dense 2^N state once up to this N.
@@ -188,16 +193,75 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
     return out
 
 
-def mi_from_rdms(rdms: dict[tuple[int, ...], np.ndarray],
-                 base: float = 2) -> dict[tuple[int, int], float]:
+def orbit_map(G: nx.Graph, rdms: dict[tuple[int, ...], np.ndarray],
+              full: bool = False) -> dict[tuple[int, ...], tuple[int, ...]]:
+    '''
+    Which stored RDM represents which node / pair.
+
+    `rdm_structure(..., symmetric=True)` stores one RDM per orbit of Aut(G);
+    this maps EVERY node key `(v,)` and pair key `(a, b)` to the key actually
+    present in `rdms` that is unitarily equivalent to it (itself, whenever it is
+    present). Use it to read a spectral quantity -- entropy, MI, purity,
+    eigenvalues -- off a representative:
+
+        om = orbit_map(G, rdms)
+        S_v = entropy_from_rho(rdms[om[(v,)]])      # any node v
+
+    It does NOT make a representative usable for the expectation value of an
+    operator on another member of the orbit: the two matrices differ by the
+    local unitary implementing the automorphism (see the module docstring).
+
+    Keys whose orbit has no representative in `rdms` are omitted, so this also
+    works on a partial checkpoint.
+
+    Args:
+        G (nx.Graph): the graph the RDMs belong to.
+        rdms (dict): as returned by `rdm_structure` / `load_rdms`.
+        full (bool): map all node pairs, not just the edges of G.
+
+    Returns:
+        dict[tuple[int, ...], tuple[int, ...]]: key -> key present in `rdms`.
+    '''
+    N = G.number_of_nodes()
+    generators, node_orbits = _autgrp(G)
+    Gp = nx.complete_graph(N) if full else G
+
+    members: dict[tuple[int, ...], list[tuple[int, ...]]] = {}
+    pairs = sorted({_canon(e) for e in Gp.edges()})
+    for pair, rep in pair_orbit_reps(pairs, generators).items():
+        members.setdefault(rep, []).append(pair)
+    for v in Gp.nodes():
+        members.setdefault((node_orbits[v],), []).append((v,))
+
+    out: dict[tuple[int, ...], tuple[int, ...]] = {}
+    for group in members.values():
+        stored = next((k for k in group if k in rdms), None)
+        if stored is None:
+            continue                      # nothing of this orbit was computed
+        for key in group:
+            out[key] = key if key in rdms else stored
+    return out
+
+
+def mi_from_rdms(rdms: dict[tuple[int, ...], np.ndarray], base: float = 2,
+                 G: nx.Graph = None, full: bool = False
+                 ) -> dict[tuple[int, int], float]:
     '''
     Mutual information of every pair present in `rdms`, from the stored matrices
     alone: I(a:b) = S(a) + S(b) - S(ab). No contraction, so this is the cheap
     way back to the MI structure of a saved state.
 
+    Pass `G` to expand a symmetry-reduced set (`rdm_structure(symmetric=True)`,
+    which stores one RDM per orbit) to the MI of EVERY edge -- or of every node
+    pair with `full=True`. That is exact: entropies, unlike the matrices
+    themselves, are constant on orbits of Aut(G) (see `orbit_map`).
+
     Args:
         rdms (dict): as returned by `rdm_structure` / `load_rdms`.
         base (float): logarithm base (default 2, i.e. bits).
+        G (nx.Graph): graph the RDMs belong to; given, the result covers all of
+            its edges (or all node pairs if `full`) by orbit-broadcasting.
+        full (bool): with `G`, cover all node pairs instead of the edges.
 
     Returns:
         dict[tuple[int, int], float]: pair -> mutual information.
@@ -206,6 +270,18 @@ def mi_from_rdms(rdms: dict[tuple[int, ...], np.ndarray],
         KeyError: if a pair's endpoint single-node RDM is missing.
     '''
     ent = {k: entropy_from_rho(v, base) for k, v in rdms.items()}
+
+    if G is not None:
+        om = orbit_map(G, rdms, full=full)
+        Gp = nx.complete_graph(G.number_of_nodes()) if full else G
+        mi = {}
+        for e in Gp.edges():
+            a, b = key = _canon(e)
+            if key not in om:
+                continue                  # orbit not computed (partial file)
+            mi[key] = ent[om[(a,)]] + ent[om[(b,)]] - ent[om[key]]
+        return mi
+
     mi = {}
     for key in rdms:
         if len(key) != 2:

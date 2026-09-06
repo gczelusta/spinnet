@@ -144,6 +144,32 @@ qubit basis is defined relative to the graph, so RDMs of two graphs must not be
 mixed. Pass `resume=False` to recompute from scratch, or `checkpoint_every=0`
 to write only on exit.
 
+### Symmetry-reduced sets: what a representative stands for
+
+`symmetric=True` stores **one RDM per orbit** of $\mathrm{Aut}(\Gamma)$, with the
+smallest node/pair of each orbit as representative. On a vertex- and
+edge-transitive graph that is a single pair and its two endpoints — three
+matrices for the whole state:
+
+```python
+G    = nx.circulant_graph(6, [1, 2])        # octahedron
+reps = sm.rdm_structure(sm.flat_network(G), G, symmetric=True)
+sorted(reps)                                # [(0,), (0, 1), (1,)]
+```
+
+Both endpoints are kept even when they lie in one node orbit: $I(a{:}b)$ needs
+$S(a)$ *and* $S(b)$, and the two matrices are not equal (below). To find out
+which stored RDM represents a given node or edge, and to get the MI of *every*
+edge back out of the reduced set:
+
+```python
+om = sm.orbit_map(G, reps)                  # (v,)/(a,b) -> the key stored for it
+om[(4,)], om[(2, 5)]                        # ((0,), (0, 1))
+
+sm.mi_from_rdms(reps, G=G)                  # MI of all 12 edges, from 3 matrices
+sm.mi_from_rdms(reps, G=G, full=True)       # (with a full=True reduced set)
+```
+
 !!! warning "Orbit representatives are not the same matrix"
     `rdm_structure(..., symmetric=True)` contracts one RDM per orbit of
     $\mathrm{Aut}(\Gamma)$ and returns *only those representatives*. That is

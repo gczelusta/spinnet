@@ -118,10 +118,13 @@ _, meta = sm.load_rdms("w62.npz")           # meta["complete"], meta["n_pairs"]
 ```
 
 Note that `rdm_structure(..., symmetric=True)` returns *orbit representatives
-only*: an omitted RDM is unitarily equivalent to its representative (same
+only* — on a vertex- and edge-transitive graph, one pair `(0, 1)` and its two
+endpoints. An omitted RDM is unitarily equivalent to its representative (same
 spectrum, same entropy) but **not the same matrix**, so representatives are
 valid for spectral quantities and wrong for the expectation value of a
-specific operator elsewhere in the orbit.
+specific operator elsewhere in the orbit. `sm.orbit_map(G, rdms)` says which
+representative stands for which node/edge, and `sm.mi_from_rdms(rdms, G=G)`
+expands the reduced set to the MI of every edge.
 
 The general symbolic+numeric engine for **arbitrary spins and holonomies**
 (Wigner 4j intertwiners, $SU(2)$ holonomy tensors, `SpinNetwork`) lives in
