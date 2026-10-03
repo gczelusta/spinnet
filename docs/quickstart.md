@@ -201,3 +201,54 @@ The symbolic+numeric engine for **arbitrary spins and holonomies** (Wigner 4j
 intertwiners, $SU(2)$ holonomy tensors, `SpinNetwork`) lives in
 `spinnet_mi.engine` and requires the `engine` extra (sympy). It is not
 imported by `import spinnet_mi` by default.
+
+## Compiling to a quantum circuit
+
+The same states can be compiled into a circuit: one gate block per node, taken
+in a topological order, followed by postselection of the auxiliary wires on
+`|0>`. This needs PennyLane (`pip install "spinnet-mi[circuits]"`).
+
+```python
+import networkx as nx
+import spinnet_mi as sm
+
+G = nx.complete_graph(5)
+spec = sm.build_circuit(G)          # order defaults to min_width_order(G)
+
+spec["n_wires"]                     # 12 qubits
+"".join(spec["types"][v] for v in spec["order"])   # 'ABCDE'
+state, p = sm.projected_state(spec) # p = 0.097222, the postselection probability
+```
+
+`sm.circuit_state(G)` wraps that up and returns the postselected state as an
+array of shape `(2,)*N` **indexed by node label**, so it can be compared with
+`contract_state(flat_network(G))` directly.
+
+Choosing the order is a genuine trade-off: qubits cost shots exponentially
+(`p` halves per surplus qubit), depth costs coherence.
+
+```python
+for name, order in (("min width", sm.min_width_order(G)),
+                    ("trade-off", sm.pareto_order(G, 0.3)),
+                    ("min depth", sm.min_depth_order(G))):
+    m = sm.metrics(G, order)
+    print(name, m["qubits"], sm.circuit_depth(G, order), m["relative_shots"])
+```
+
+`metrics` needs no PennyLane, so orderings can be explored on a machine without
+a simulator; only `build_circuit`, `projected_state`, `circuit_state` and
+`circuit_depth` import it.
+
+!!! warning "The circuit's leg pairing is an output, not an input"
+    Blocks B and D take their incoming links in an interleaved slot order that
+    no ordering of an edge list can reproduce. `build_circuit` therefore
+    assigns the slots itself and reports them as `spec["pairs"]`, in the format
+    of `edges_to_pairs`. The state is the same one `flat_network(G)` builds,
+    but in a different local basis on each node qubit: the two state vectors
+    are related by local unitaries and generally have fidelity well below 1,
+    while every MI agrees to machine precision. Compare with
+    `get_network(..., spec["pairs"], ...)` if you want the vectors themselves.
+
+Non-trivial holonomies go in as `build_circuit(G, holonomies={(u, v): U})`,
+with `U` acting on the leg at the target node `v` of the link `u -> v`; where
+the topological order reverses a link the inverse is inserted automatically.

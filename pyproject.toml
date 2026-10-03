@@ -32,6 +32,8 @@ dependencies = [
 engine = ["sympy>=1.12"]
 # Drawing MI structures (viz.draw_mi_graph uses networkx' matplotlib backend).
 viz = ["matplotlib>=3.8"]
+# Compiling spin networks into quantum circuits (spinnet_mi.circuits/blocks).
+circuits = ["pennylane>=0.38"]
 # Better contraction paths for large, high-treewidth networks.
 kahypar = ["kahypar>=1.3"]
 # Building the documentation site (mkdocs serve / mkdocs build).

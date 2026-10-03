@@ -46,6 +46,7 @@ automorphism-covariance proposition behind the reduction.
 pip install .            # core: numpy, networkx, quimb, pynauty
 pip install .[engine]    # + sympy: general engine (arbitrary spins/holonomies)
 pip install .[viz]       # + matplotlib: drawing MI structures
+pip install .[circuits]  # + pennylane: compiling networks to circuits
 ```
 
 `pynauty` compiles a C extension; it needs a C compiler if no wheel matches
@@ -130,6 +131,32 @@ The general symbolic+numeric engine for **arbitrary spins and holonomies**
 (Wigner 4j intertwiners, $SU(2)$ holonomy tensors, `SpinNetwork`) lives in
 `spinnet_mi.engine` (requires the `engine` extra).
 
+### Compiling to a quantum circuit
+
+`spinnet_mi.circuits` compiles a graph into a circuit: one gate block per node
+along a topological order, chosen by the node's in-degree, then postselection
+of the auxiliary wires on `|0>`. Needs the `circuits` extra (PennyLane).
+
+```python
+spec = sm.build_circuit(G)                  # default order: min_width_order(G)
+spec["n_wires"]                             # 12 qubits for K5
+state, p = sm.projected_state(spec)         # p = 0.097222
+psi = sm.circuit_state(G)                   # same state, indexed by node label
+```
+
+Qubit count and depth trade off against each other — `p` halves per surplus
+qubit, so shots double — and `sm.metrics`, `sm.min_width_order`,
+`sm.min_depth_order` and `sm.pareto_order` explore that without needing
+PennyLane installed.
+
+> **The circuit's leg pairing is an output.** Blocks B and D consume their
+> incoming links in an interleaved slot order that no edge-list ordering can
+> reproduce, so `build_circuit` assigns the slots and reports them as
+> `spec["pairs"]`. That is the same physical state `flat_network(G)` builds,
+> but in a different local basis per node: the vectors differ by local
+> unitaries (fidelity generally well below 1) while every MI agrees to machine
+> precision. Use `get_network(..., spec["pairs"], ...)` to compare vectors.
+
 ## Conventions
 
 - Nodes are labelled `0..N-1`; qubit index of node `i` is the open tensor index
@@ -138,6 +165,8 @@ The general symbolic+numeric engine for **arbitrary spins and holonomies**
 - Every link carries the singlet `(|01> - |10>)/sqrt(2)`; the bundled
   4-valent $j=1/2$ intertwiner basis is orthonormal.
 - Entropies/MI are in **bits** (base-2 logarithms) by default.
+- A holonomy `{(u, v): U}` passed to `build_circuit` acts on the leg at the
+  **target** node `v`; the equivalent link matrix is `singlet @ U.T`.
 - Stored RDMs have unit trace; a pair RDM is ordered with the **lower node
   label first**. The qubit basis depends on the node's leg order, hence on the
   graph's edge list — save the graph together with the matrices.

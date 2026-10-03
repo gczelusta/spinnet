@@ -18,9 +18,14 @@ Quick start:
     mi_full = sm.mi_from_graph(G, full=True)  # all pairs, plain scan
 
 The general engine for arbitrary spins/holonomies (requires sympy) lives in
-`spinnet_mi.engine` and is not imported by default.
+`spinnet_mi.engine` and is not imported by default. `spinnet_mi.circuits`
+compiles the same states into quantum circuits; its gate blocks
+(`spinnet_mi.blocks`) need PennyLane and are imported only when used.
 """
 
+from .circuits import (build_circuit, circuit_depth, circuit_state,
+                       indegrees, metrics, min_depth_order, min_width_order,
+                       pareto_order, projected_state)
 from .entropy import (entropy, entropy_from_rho, entropy_from_state,
                       mi_from_graph, mutual_info,
                       mutual_information_structure)
@@ -50,5 +55,8 @@ __all__ = [
     "is_vertex_transitive", "is_edge_transitive", "pair_orbit_reps",
     "mutual_information_structure_symmetric", "mi_from_graph_symmetric",
     "draw_mi_graph", "stats_of_mi", "mi_to_json",
+    "build_circuit", "projected_state", "circuit_state", "circuit_depth",
+    "metrics", "indegrees", "min_width_order", "min_depth_order",
+    "pareto_order",
     "__version__",
 ]

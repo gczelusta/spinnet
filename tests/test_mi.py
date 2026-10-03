@@ -259,6 +259,131 @@ def test_orbit_map_expands_symmetric_rdms():
         assert abs(mi_full[key] - val) < 1e-12, key
 
 
+def test_circuit_orderings_and_cost_model():
+    # ordering/cost functions need no PennyLane
+    G = nx.circulant_graph(8, [1, 3])                 # W(4,2), n=8
+    n = G.number_of_nodes()
+
+    order = sm.min_width_order(G, seed=0)
+    assert sorted(order) == sorted(G.nodes())
+    m = sm.metrics(G, order)
+
+    # identities the cost model claims, on several orderings
+    for o in (order, sm.min_depth_order(G), sm.pareto_order(G, 0.3, iterations=2000),
+              list(G.nodes())):
+        mm = sm.metrics(G, o)
+        d = sm.indegrees(G, o)
+        assert sum(d.values()) == G.number_of_edges() == 2 * n
+        assert mm["qubits"] == 2 * n + sum(1 for v in G if d[v] <= 1)
+        assert mm["projections"] == mm["qubits"] - n
+        assert mm["two_qubit_gates"] == 9 * n
+        assert mm["qubits"] >= 2 * n + 2            # the floor, not 2n+1
+
+    # min_width_order must be no worse than an arbitrary order
+    assert m["qubits"] <= sm.metrics(G, list(G.nodes()))["qubits"]
+
+
+def test_circuit_reproduces_tensor_network_state():
+    try:
+        import pennylane  # noqa: F401
+    except ImportError:
+        print("  (pennylane not installed -- circuit test skipped)")
+        return
+
+    for G in (nx.complete_graph(5), nx.circulant_graph(6, [1, 2])):
+        N = G.number_of_nodes()
+        ks = [f"k{i}" for i in range(N)]
+        spec = sm.build_circuit(G)
+
+        # the compiler reports its own leg pairing; the network built from it
+        # must be the very same state
+        net = sm.get_network([sm.singlet()] * G.number_of_edges(),
+                             spec["pairs"], sm.get_iota(), N=N)
+        ref = np.asarray(sm.contract_state(net).transpose(*ks).data).ravel()
+        ref = ref / np.linalg.norm(ref)
+
+        psi = sm.circuit_state(G).ravel()             # already in node order
+        assert abs(abs(np.vdot(psi, ref)) - 1) < 1e-10
+
+        # cost model vs the actual compiled circuit
+        m = sm.metrics(G, spec["order"])
+        assert spec["n_wires"] == m["qubits"]
+        assert len(spec["proj"]) == m["projections"]
+        assert len(spec["res"]) == N
+        assert sorted(spec["res"] + spec["proj"]) == list(range(spec["n_wires"]))
+        assert sm.circuit_depth(G, spec["order"]) <= m["depth_model"]
+
+        # flat_network uses a different slot assignment, so the states differ by
+        # local unitaries -- MI, the physical invariant, must agree exactly
+        mi_circ = _mi_from_vector(psi.reshape([2] * N), N,
+                                  [tuple(sorted(e)) for e in G.edges()])
+        mi_net = sm.mi_from_graph(G)
+        for key, val in mi_net.items():
+            assert abs(mi_circ[tuple(sorted(key))] - val) < 1e-12, key
+
+
+def _mi_from_vector(psi, N, pairs):
+    """Edge MI straight from a state vector, independent of the package."""
+    def ent(keep):
+        ax = [i for i in range(N) if i not in keep]
+        t = np.tensordot(psi, psi.conj(), axes=(ax, ax))
+        d = 2 ** len(keep)
+        w = np.linalg.eigvalsh(t.reshape(d, d))
+        w = w[w > 1e-12]
+        return float(-(w * np.log2(w)).sum())
+    site = {}
+    out = {}
+    for a, b in pairs:
+        for v in (a, b):
+            site.setdefault(v, ent([v]))
+        out[(a, b)] = site[a] + site[b] - ent([a, b])
+    return out
+
+
+def test_circuit_holonomy_matches_network():
+    try:
+        import pennylane  # noqa: F401
+    except ImportError:
+        print("  (pennylane not installed -- holonomy test skipped)")
+        return
+
+    rng = np.random.default_rng(7)
+
+    def su2():
+        a, b = rng.normal(size=2) + 1j * rng.normal(size=2)
+        nrm = np.sqrt(abs(a) ** 2 + abs(b) ** 2)
+        a, b = a / nrm, b / nrm
+        return np.array([[a, -np.conj(b)], [b, np.conj(a)]])
+
+    G = nx.complete_graph(5)
+    N = G.number_of_nodes()
+    ks = [f"k{i}" for i in range(N)]
+    sing = sm.singlet().reshape(2, 2)
+
+    spec0 = sm.build_circuit(G)
+    hol = {e: su2() for e in spec0["directed"][:3]}
+    spec = sm.build_circuit(G, holonomies=hol)
+    v, p = sm.projected_state(spec)
+    psi = np.transpose(v.reshape([2] * N), np.argsort(spec["order"])).ravel()
+
+    # documented convention: h acts on the leg at the TARGET node of u->v,
+    # i.e. L'[i, j] = sum_k h[j, k] L[i, k]  ==  sing @ h.T
+    links = [sing @ hol[e].T if e in hol else sing for e in spec["directed"]]
+    net = sm.get_network(links, spec["pairs"], sm.get_iota(), N=N)
+    ref = np.asarray(sm.contract_state(net).transpose(*ks).data).ravel()
+    ref = ref / np.linalg.norm(ref)
+    assert abs(abs(np.vdot(psi, ref)) - 1) < 1e-10
+
+    # a non-trivial holonomy must actually change something
+    flat, p_flat = sm.projected_state(spec0)
+    assert abs(p - p_flat) > 1e-6
+    assert abs(np.vdot(psi, sm.circuit_state(G).ravel())) < 1 - 1e-6
+
+    # identity holonomies are a no-op
+    ident = sm.circuit_state(G, holonomies={e: np.eye(2) for e in spec0["directed"]})
+    assert abs(abs(np.vdot(ident.ravel(), sm.circuit_state(G).ravel())) - 1) < 1e-12
+
+
 def test_engine_optional():
     # engine (sympy) is optional; if importable, its iota must be orthonormal
     try:
