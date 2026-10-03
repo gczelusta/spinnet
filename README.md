@@ -171,6 +171,61 @@ PennyLane installed.
   label first**. The qubit basis depends on the node's leg order, hence on the
   graph's edge list — save the graph together with the matrices.
 
+## Package layout
+
+```
+spinnet-mi/
+├── README.md                this file
+├── LICENSE                  MIT license
+├── CITATION.cff             how to cite the software
+├── pyproject.toml           package metadata, dependencies and extras
+├── src/spinnet_mi/          the library
+│   ├── tensors.py           intertwiner tensor (bundled) and link singlet
+│   ├── network.py           conventions, network construction, contraction, RDMs
+│   ├── entropy.py           entropies, MI, MI structures (dense-once / per-RDM)
+│   ├── symmetry.py          nauty automorphisms, transitivity, orbit-reduced MI
+│   ├── rdms.py              RDMs as data: save/load, checkpoints, orbit maps
+│   ├── viz.py               drawing and JSON export
+│   ├── circuits.py          compilation into quantum circuits, orderings, costs
+│   ├── blocks.py            PennyLane gate blocks A-E
+│   ├── engine.py            symbolic engine: arbitrary spins and holonomies
+│   └── data/iota_spin_12.npy   the j=1/2 four-valent intertwiner (256 bytes)
+├── tests/test_mi.py         regression tests (python tests/test_mi.py or pytest)
+├── testrun/                 CPC test run: input graphs, program, reference output
+├── benchmarks/              scaling and orbit benchmarks, paper-asset generator
+├── examples/                runnable examples
+├── docs/, mkdocs.yml        user manual (MkDocs: guide + API reference)
+└── make_submission_archive.sh   builds the archive for the CPC Program Library
+```
+
+## Test run
+
+A comprehensive test run with sample input and reference output (seven graphs
+covering every symmetry type, both MI pipelines, both contraction strategies,
+RDM storage, the circuit compiler and the symbolic engine):
+
+```bash
+pip install ".[engine,circuits]"
+python testrun/run_testrun.py --check     # ~20 s; exit status 0 = identical
+```
+
+The report goes to stdout and is compared line by line with
+`testrun/expected_output.txt` (values rounded to 1e-6, checks as PASS/FAIL at
+1e-10, so it is identical across platforms); wall times go to stderr.
+
+## Benchmarks
+
+```bash
+python benchmarks/bench_scaling.py --profile quick   # laptop, minutes
+python benchmarks/bench_scaling.py --profile full    # workstation, hours, >= 32 GiB RAM
+python benchmarks/bench_orbits.py --graph-dir .. --nmax 12
+python benchmarks/make_paper_assets.py               # figures + numbers for the paper
+```
+
+Profiles `pi` / `quick` / `full` differ in sizes and memory caps; dense states
+at N >= 22 and T(5,5) on the network path freeze a 4 GiB machine. An
+interrupted run continues with `--resume`.
+
 ## Documentation
 
 MkDocs site (guide + full API reference generated from the docstrings):
@@ -191,6 +246,11 @@ The regression suite checks, among other things, that the plain and
 symmetry-reduced pipelines agree to machine precision and that $K_5$ carries
 the known uniform edge MI $I = 0.122613$ bits.
 
+## Citing
+
+If you use spinnet-mi, please cite the software (see `CITATION.cff`) and the
+accompanying papers (in preparation).
+
 ## License
 
-TODO: choose a license before publishing (MIT suggested).
+MIT — see [`LICENSE`](LICENSE).

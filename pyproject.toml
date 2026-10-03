@@ -3,6 +3,8 @@ name = "spinnet-mi"
 version = "0.1.0"
 description = "Exact intertwiner mutual information of flat spin-network states (LQG) via tensor networks and graph-symmetry reduction"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "Grzegorz Czelusta" }]
 keywords = ["loop quantum gravity", "spin networks", "mutual information", "tensor networks", "entanglement"]
@@ -10,6 +12,7 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering :: Physics",
+    "Operating System :: OS Independent",
 ]
 dependencies = [
     "networkx>=3.0",

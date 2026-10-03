@@ -1,0 +1,291 @@
+"""
+Turn benchmark results into the figures and number macros of the CPC paper.
+
+Reads   benchmarks/results/scaling_{full,quick,pi}.json  (largest available)
+        benchmarks/results/orbits_{full,quick}.json    (full preferred)
+        tests/test_mi.py, src/spinnet_mi/            (counts for the text)
+Writes  <paper>/figures/fig_scaling.pdf, fig_width.pdf, fig_orbits.pdf
+        <paper>/generated/version.tex, numbers.tex
+
+Every number quoted in the manuscript that can change when the library or the
+hardware changes comes from here, so re-running the benchmarks on new hardware
+and then this script updates the paper without hand edits.
+
+    python benchmarks/make_paper_assets.py --paper ../CPC_spinnet_mi
+"""
+
+import argparse
+import glob
+import json
+import os
+import re
+import sys
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import networkx as nx  # noqa: E402
+import numpy as np  # noqa: E402
+
+import spinnet_mi as sm  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+# Categorical slots 1-3 of a palette validated for colour-vision deficiency
+# (all-pairs CVD dE >= 9.2); identity is always doubled by marker/line style.
+BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
+INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
+
+STYLE = {  # method -> (colour, marker, linestyle, filled, label)
+    "dense":       (BLUE,   "o", "-",  True,  "dense-once"),
+    "dense+sym":   (BLUE,   "s", "--", False, "dense-once + orbits"),
+    "network":     (ORANGE, "o", "-",  True,  "per-RDM network"),
+    "network+sym": (ORANGE, "s", "--", False, "per-RDM network + orbits"),
+}
+FAMILY_COLOUR = {"W(n,2)": BLUE, "T(n,n)": ORANGE, "random": AQUA}
+FAMILY_MARKER = {"W(n,2)": "o", "T(n,n)": "s", "random": "^"}
+FAMILY_TEX = {"W(n,2)": r"$W(n,2)$", "T(n,n)": r"$T_{n,n}$",
+              "random": "random 4-regular"}
+
+
+def setup_mpl() -> None:
+    plt.rcParams.update({
+        "font.size": 8, "axes.labelsize": 8, "legend.fontsize": 7,
+        "xtick.labelsize": 7, "ytick.labelsize": 7,
+        "axes.edgecolor": MUTED, "axes.labelcolor": INK, "text.color": INK,
+        "xtick.color": MUTED, "ytick.color": MUTED,
+        "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.5,
+        "axes.spines.top": False, "axes.spines.right": False,
+        "lines.linewidth": 1.2, "lines.markersize": 4,
+        "pdf.fonttype": 42, "ps.fonttype": 42,    # embed TrueType fonts
+        "savefig.bbox": "tight", "savefig.pad_inches": 0.02,
+    })
+
+
+def load(kind: str):
+    for prof in ("full", "quick", "pi"):
+        p = os.path.join(HERE, "results", f"{kind}_{prof}.json")
+        if os.path.exists(p):
+            with open(p) as fh:
+                return prof, json.load(fh)
+    return None, None
+
+
+def records(data, family, mode="edges"):
+    """Per-N records of one family; random graphs averaged over seeds."""
+    by_n: dict[int, list] = {}
+    for r in data["records"]:
+        if r["family"] == family and r["mode"] == mode:
+            by_n.setdefault(r["N"], []).append(r)
+    return dict(sorted(by_n.items()))
+
+
+def fig_scaling(data, path):
+    fams = [f for f in ("W(n,2)", "T(n,n)", "random")
+            if any(r["family"] == f for r in data["records"])]
+    fig, axes = plt.subplots(1, len(fams), figsize=(7.0, 2.8), sharey=True)
+    axes = np.atleast_1d(axes)
+    for ax, fam in zip(axes, fams):
+        recs = records(data, fam)
+        for m, (c, mk, ls, filled, lab) in STYLE.items():
+            xs = [N for N, rs in recs.items() if all(m in r["times"] for r in rs)]
+            ys = [np.mean([r["times"][m] for r in recs[N]]) for N in xs]
+            if xs:
+                ax.plot(xs, ys, color=c, marker=mk, ls=ls, label=lab,
+                        mfc=c if filled else "white", mec=c)
+        ax.set_yscale("log")
+        ax.set_xlabel("number of nodes $N$")
+        ax.set_title(FAMILY_TEX[fam], fontsize=8)
+    axes[0].set_ylabel("wall time, edge MI structure [s]")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, ncol=4, loc="lower center",
+               bbox_to_anchor=(0.5, -0.02))
+    fig.subplots_adjust(bottom=0.27)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def fig_width(data, path):
+    fig, ax = plt.subplots(figsize=(3.4, 2.4))
+    for fam in ("W(n,2)", "T(n,n)", "random"):
+        recs = records(data, fam)
+        if not recs:
+            continue
+        xs = list(recs)
+        ys = [np.mean([r["width"] for r in recs[N]]) for N in xs]
+        ax.plot(xs, ys, color=FAMILY_COLOUR[fam], marker=FAMILY_MARKER[fam],
+                label=FAMILY_TEX[fam])
+    xs = np.array(ax.get_xlim())
+    ax.plot(xs, xs, color=MUTED, lw=0.8, ls=":", label=r"dense state vector ($\log_2 = N$)")
+    ax.set_xlabel("number of nodes $N$")
+    ax.set_ylabel(r"contraction width $\log_2$(largest tensor)")
+    ax.legend(frameon=False)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def fig_orbits(data, path):
+    rows = data["rows"]
+    N = [r["N"] for r in rows]
+    fig, ax = plt.subplots(figsize=(3.4, 2.4))
+    ax.plot(N, [r["pairs_plain"] / r["n_graphs"] for r in rows], color=ORANGE,
+            marker="o", label="all pairs, plain")
+    ax.plot(N, [r["pairs_sym"] / r["n_graphs"] for r in rows], color=ORANGE,
+            marker="s", ls="--", mfc="white", label="all pairs, orbits")
+    ax.plot(N, [r["edges_plain"] / r["n_graphs"] for r in rows], color=BLUE,
+            marker="o", label="edges, plain")
+    ax.plot(N, [r["edges_sym"] / r["n_graphs"] for r in rows], color=BLUE,
+            marker="s", ls="--", mfc="white", label="edges, orbits")
+    ax.set_yscale("log")
+    ax.set_xlabel("number of nodes $N$")
+    ax.set_ylabel("pair RDMs contracted per graph (mean)")
+    ax.legend(frameon=False, ncol=2, loc="upper left")
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def tex_num(x: float, digits: int = 2) -> str:
+    """Scientific notation as \\num-free LaTeX: 8.9\\times10^{-16}."""
+    if x == 0:
+        return "0"
+    e = int(np.floor(np.log10(abs(x))))
+    m = x / 10**e
+    if -2 <= e <= 3:
+        return f"{x:.{digits}g}"
+    return rf"{m:.{digits - 1}f}\times10^{{{e}}}"
+
+
+def macro(name: str, value) -> str:
+    return f"\\newcommand{{\\{name}}}{{{value}}}\n"
+
+
+def write_version(gen: str) -> None:
+    with open(os.path.join(ROOT, "tests", "test_mi.py")) as fh:
+        n_tests = len(re.findall(r"^def test_", fh.read(), flags=re.M))
+    src = glob.glob(os.path.join(ROOT, "src", "spinnet_mi", "*.py"))
+    loc = sum(sum(1 for line in open(f) if line.strip()) for f in src)
+    n_api = len([x for x in sm.__all__ if not x.startswith("__")])
+    with open(os.path.join(gen, "version.tex"), "w") as fh:
+        fh.write("% AUTO-GENERATED by spinnet-mi/benchmarks/make_paper_assets.py\n")
+        fh.write(macro("SMversion", sm.__version__))
+        fh.write(macro("SMntests", n_tests))
+        fh.write(macro("SMloc", f"{loc:,}".replace(",", "\\,")))
+        fh.write(macro("SMnmodules", len(src) - 1))   # minus __init__
+        fh.write(macro("SMnapi", n_api))
+
+
+def write_numbers(gen: str, scal, scal_prof, orb, orb_prof) -> None:
+    out = ["% AUTO-GENERATED by spinnet-mi/benchmarks/make_paper_assets.py\n"]
+    # Cross-validation numbers, recomputed here (seconds).
+    K5 = nx.complete_graph(5)
+    a, b = sm.mi_from_graph(K5), sm.mi_from_graph_symmetric(K5)
+    out.append(macro("KfiveMI", f"{np.mean(list(a.values())):.6f}"))
+    out.append(macro("KfivePlainVsSym", tex_num(max(abs(a[k] - b[k]) for k in a))))
+    W = nx.circulant_graph(12, [1, 5])
+    f1, f2 = sm.mi_from_graph(W, full=True), sm.mi_from_graph(W, full=True, dense_max_n=0)
+    out.append(macro("WsixDenseVsNet", tex_num(max(abs(f1[k] - f2[k]) for k in f1))))
+
+    if scal:
+        env = scal["environment"]
+        out.append(macro("BenchProfile", scal_prof))
+        out.append(macro("BenchCPU", env.get("cpu", "?").replace("_", r"\_")))
+        out.append(macro("BenchCores", env.get("cores")))
+        out.append(macro("BenchMem", env.get("mem_gib")))
+        out.append(macro("BenchPython", env.get("python")))
+        out.append(macro("BenchQuimb", env["versions"].get("quimb")))
+        out.append(macro("BenchDenseCap", scal["settings"]["dense_cap"]))
+        for fam, tag in (("W(n,2)", "W"), ("T(n,n)", "T"), ("random", "R")):
+            recs = records(scal, fam)
+            if not recs:
+                continue
+            for m, mtag in (("network+sym", "NetSym"), ("network", "Net"),
+                            ("dense", "Dense")):
+                ok = [N for N, rs in recs.items() if all(m in r["times"] for r in rs)]
+                if ok:
+                    N = max(ok)
+                    t = np.mean([r["times"][m] for r in recs[N]])
+                    out.append(macro(f"Bench{tag}{mtag}MaxN", N))
+                    out.append(macro(f"Bench{tag}{mtag}MaxNTime", f"{t:.2g}"))
+            # speed-up of the orbit reduction on the network path, largest common N
+            common = [N for N, rs in recs.items()
+                      if all("network" in r["times"] and "network+sym" in r["times"]
+                             for r in rs)]
+            if common:
+                N = max(common)
+                s = np.mean([r["times"]["network"] / r["times"]["network+sym"]
+                             for r in recs[N]])
+                out.append(macro(f"Bench{tag}SymSpeedup", f"{s:.0f}"))
+                out.append(macro(f"Bench{tag}SymSpeedupN", N))
+            out.append(macro(f"Bench{tag}MaxWidth",
+                             f"{max(np.mean([r['width'] for r in rs]) for rs in recs.values()):.0f}"))
+    if orb:
+        rows = orb["rows"]
+        last = rows[-1]
+        out.append(macro("OrbProfile", orb_prof))
+        out.append(macro("OrbNmax", last["N"]))
+        out.append(macro("OrbNgraphs", f"{sum(r['n_graphs'] for r in rows):,}".replace(",", "\\,")))
+        out.append(macro("OrbPairsPlain", f"{last['pairs_plain']:,}".replace(",", "\\,")))
+        out.append(macro("OrbPairsSym", f"{last['pairs_sym']:,}".replace(",", "\\,")))
+        out.append(macro("OrbPairsFactor", f"{last['pairs_plain'] / last['pairs_sym']:.2f}"))
+        out.append(macro("OrbAsymFrac",
+                         f"{100 * last['asymmetric'] / last['n_graphs']:.0f}"))
+        out.append(macro("OrbNautySeconds", f"{last['nauty_seconds']:.1f}"))
+    # Every macro the manuscript may use exists, even before the benchmark
+    # that fills it has been run -- as a visible placeholder.
+    have = {re.search(r"newcommand\{\\(\w+)\}", line).group(1)
+            for line in out if "newcommand" in line}
+    for tag in ("W", "T", "R"):
+        for m in ("NetSym", "Net", "Dense"):
+            for suffix in ("MaxN", "MaxNTime"):
+                name = f"Bench{tag}{m}{suffix}"
+                if name not in have:
+                    out.append(macro(name, r"\TODO{run bench\_scaling}"))
+        for name in (f"Bench{tag}SymSpeedup", f"Bench{tag}SymSpeedupN",
+                     f"Bench{tag}MaxWidth"):
+            if name not in have:
+                out.append(macro(name, r"\TODO{run bench\_scaling}"))
+    with open(os.path.join(gen, "numbers.tex"), "w") as fh:
+        fh.writelines(out)
+
+
+def check_api_table(paper: str) -> None:
+    """Warn about exported names that the paper's API appendix does not list."""
+    path = os.path.join(paper, "sections", "appendix_api.tex")
+    if not os.path.exists(path):
+        return
+    with open(path) as fh:
+        listed = set(re.findall(r"\\code\{([^}]*)\}", fh.read()))
+    listed = {x.replace("\\_", "_") for x in listed}
+    missing = [x for x in sm.__all__ if not x.startswith("__") and x not in listed]
+    if missing:
+        print(f"WARNING: not in the API appendix: {', '.join(missing)}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--paper", default=os.path.join(ROOT, "..", "CPC_spinnet_mi"))
+    args = ap.parse_args()
+    figs = os.path.join(args.paper, "figures")
+    gen = os.path.join(args.paper, "generated")
+    os.makedirs(figs, exist_ok=True)
+    os.makedirs(gen, exist_ok=True)
+    setup_mpl()
+
+    scal_prof, scal = load("scaling")
+    orb_prof, orb = load("orbits")
+    if scal:
+        fig_scaling(scal, os.path.join(figs, "fig_scaling.pdf"))
+        fig_width(scal, os.path.join(figs, "fig_width.pdf"))
+    if orb:
+        fig_orbits(orb, os.path.join(figs, "fig_orbits.pdf"))
+    write_version(gen)
+    check_api_table(args.paper)
+    write_numbers(gen, scal, scal_prof, orb, orb_prof)
+    print(f"scaling: {scal_prof}, orbits: {orb_prof} -> {figs}, {gen}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

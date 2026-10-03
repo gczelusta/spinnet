@@ -1,0 +1,57 @@
+spinnet-mi 0.1.0 test run
+== K5: N=5, |E|=10, 4-regular=True
+   vertex-transitive True, edge-transitive True; orbits: nodes 1, edges 1, pairs 1
+   edge MI [bits]   min 0.122613  max 0.122613  mean 0.122613  distinct(1e-6) 1
+   plain vs symmetric (edges)   PASS (< 1e-10)
+   non-adjacent MI  (none)
+   plain vs symmetric (all pairs)   PASS (< 1e-10)
+   dense vs network path (all pairs)   PASS (< 1e-10)
+== octahedron: N=6, |E|=12, 4-regular=True
+   vertex-transitive True, edge-transitive True; orbits: nodes 1, edges 1, pairs 2
+   edge MI [bits]   min 0.137627  max 0.137627  mean 0.137627  distinct(1e-6) 1
+   plain vs symmetric (edges)   PASS (< 1e-10)
+   non-adjacent MI  min 0.017389  max 0.017389  mean 0.017389  distinct(1e-6) 1
+   plain vs symmetric (all pairs)   PASS (< 1e-10)
+   dense vs network path (all pairs)   PASS (< 1e-10)
+== W(6,2): N=12, |E|=24, 4-regular=True
+   vertex-transitive True, edge-transitive True; orbits: nodes 1, edges 1, pairs 4
+   edge MI [bits]   min 0.011936  max 0.011936  mean 0.011936  distinct(1e-6) 1
+   plain vs symmetric (edges)   PASS (< 1e-10)
+   non-adjacent MI  min 0.001826  max 0.294717  mean 0.055616  distinct(1e-6) 3
+   plain vs symmetric (all pairs)   PASS (< 1e-10)
+   dense vs network path (all pairs)   PASS (< 1e-10)
+== T(4,4): N=16, |E|=32, 4-regular=True
+   vertex-transitive True, edge-transitive True; orbits: nodes 1, edges 1, pairs 4
+   edge MI [bits]   min 0.037508  max 0.037508  mean 0.037508  distinct(1e-6) 1
+   plain vs symmetric (edges)   PASS (< 1e-10)
+== random_N10_seed7: N=10, |E|=20, 4-regular=True
+   vertex-transitive False, edge-transitive False; orbits: nodes 9, edges 16, pairs 37
+   edge MI [bits]   min 0.002984  max 0.240768  mean 0.071175  distinct(1e-6) 16
+   plain vs symmetric (edges)   PASS (< 1e-10)
+   non-adjacent MI  min 0.000374  max 0.089743  mean 0.014497  distinct(1e-6) 19
+   plain vs symmetric (all pairs)   PASS (< 1e-10)
+   dense vs network path (all pairs)   PASS (< 1e-10)
+== graph_14_2: N=14, |E|=28, 4-regular=True
+   vertex-transitive False, edge-transitive False; orbits: nodes 2, edges 2, pairs 7
+   edge MI [bits]   min 0.000000  max 0.000000  mean 0.000000  distinct(1e-6) 1
+   plain vs symmetric (edges)   PASS (< 1e-10)
+== Folkman: N=20, |E|=40, 4-regular=True
+   vertex-transitive False, edge-transitive True; orbits: nodes 2, edges 1, pairs 6
+   edge MI [bits]   min 0.000000  max 0.000000  mean 0.000000  distinct(1e-6) 1
+   plain vs symmetric (edges)   PASS (< 1e-10)
+== RDM persistence on W(6,2), all pairs
+   12 node RDMs (2x2), 66 pair RDMs (4x4)
+   unit trace PASS (< 1e-10), hermitian PASS (< 1e-10), PSD PASS
+   save/load round trip PASS (< 1e-10); metadata graph6 KhEILDPIGgpP, complete=True
+   MI from stored RDMs vs contraction PASS (< 1e-10)
+   <Z_0> = -0.110370, <Z_0 Z_1> = -0.018214, <X_0 X_1> = -0.054643
+   symmetric RDM set: 9 matrices (keys [(0, 1), (0, 2), (0, 3), (0, 6)] ...)
+   orbit-expanded MI vs plain PASS (< 1e-10)
+== Quantum-circuit compiler on K5
+   min-width order: blocks ABCDE, qubits 12, projections 7, 2-qubit gates 45
+   postselection probability p = 0.097222
+   circuit MI vs tensor-network MI PASS (< 1e-10)
+== Symbolic engine: Wigner 4j intertwiner, j1=j2=j3=j4=1/2
+   allowed k: ['0', '1']; orthonormal PASS (< 1e-10)
+   K5 edge MI with the engine's iota vs bundled iota PASS (< 1e-10)
+== 0 failed checks
