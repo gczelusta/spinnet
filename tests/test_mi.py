@@ -419,6 +419,74 @@ def test_engine_optional():
     assert np.allclose(gram, np.eye(2), atol=1e-12)
 
 
+def _mixed_spin_k5():
+    '''K5 as two edge-disjoint Hamiltonian cycles: spin 1/2 on one, spin 1 on
+    the other, so every node has two legs of each spin.'''
+    from sympy import Rational
+    half = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)]
+    one = [(0, 2), (2, 4), (4, 1), (1, 3), (3, 0)]
+    return half + one, [Rational(1, 2)] * 5 + [1] * 5
+
+
+def _node_entropies(psi):
+    '''Single-node and pair entropies of a dense state (axis i = node i).'''
+    N = psi.ndim
+    out = {}
+    for keep in [(v,) for v in range(N)] + [(a, b) for a in range(N)
+                                            for b in range(a + 1, N)]:
+        rest = [i for i in range(N) if i not in keep]
+        m = np.transpose(psi, list(keep) + rest).reshape(
+            int(np.prod([psi.shape[i] for i in keep])), -1)
+        p = np.linalg.svd(m, compute_uv=False) ** 2
+        p = p[p > 1e-14] / p.sum()
+        out[keep] = float(-(p * np.log2(p)).sum())
+    return out
+
+
+def test_engine_spins_and_holonomies_follow_input_order():
+    # Regression: SpinNetwork attached spins[i]/holonomies[i] to the i-th edge
+    # of nx.Graph(connectivity).edges() instead of the i-th input edge, and
+    # built each node's 4j symbol with spins in neighbour order instead of the
+    # edges_to_pairs slot order. With mixed spins either error is visible.
+    try:
+        import sympy  # noqa: F401
+    except ImportError:
+        print("  (sympy not installed -- engine test skipped)")
+        return
+    import random
+
+    from sympy import Rational, cos, sin
+
+    from spinnet_mi.engine import Holonomy, SpinNetwork
+    edges, spins = _mixed_spin_k5()
+    # a non-trivial holonomy on one spin-1/2 link, identity elsewhere
+    t = Rational(1, 3)
+    hol = {e: Holonomy(s, 1, 0) for e, s in zip(edges, spins)}
+    hol[(1, 2)] = Holonomy(Rational(1, 2), cos(t), sin(t))
+
+    reference = None
+    rng = random.Random(0)
+    for trial in range(3):
+        order = list(range(len(edges)))
+        if trial:
+            rng.shuffle(order)
+        conn = [edges[i] for i in order]
+        sn = SpinNetwork(conn, [spins[i] for i in order], [hol[e] for e in conn])
+        # every input edge carries the spin and holonomy it was given
+        for e, i in zip(conn, order):
+            assert sn.G[e[0]][e[1]]['spin'] == spins[i]
+            assert sn.G[e[0]][e[1]]['h'] is hol[e]
+        psi = np.asarray(sn.state_vector(), dtype=complex)
+        assert psi.size == 2 ** 5         # two-dimensional intertwiners
+        psi = psi.reshape((2,) * 5)       # state_vector is flat, node order
+        ent = _node_entropies(psi)
+        if reference is None:
+            reference = ent
+        # reordering the input only relabels slots: local unitaries per node
+        for k in reference:
+            assert abs(ent[k] - reference[k]) < 1e-10, (trial, k)
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items())
              if name.startswith("test_") and callable(fn)]

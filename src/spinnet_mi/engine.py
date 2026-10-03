@@ -543,6 +543,11 @@ class SpinNetwork:
         '''
         Initialize the SpinNetwork with given connectivity, spins, and holonomies.
 
+        `spins[i]` and `holonomies[i]` belong to the i-th edge `connectivty[i]`,
+        and that edge's orientation (u, v) is kept: the holonomy tensor's first
+        index is attached at u, its second at v. The legs of every node are
+        filled in the order the edge list visits them (`edges_to_pairs`).
+
         Args:
             connectivty (list of tuple of int): List of edges representing the connectivity of the spin network.
             spins (list of int or Rational): List of spins associated with each edge.
@@ -554,17 +559,36 @@ class SpinNetwork:
             raise ValueError("All spins must be int or SymPy Integer or Rational (for half-integers).")
         elif any(not isinstance(h, Holonomy) for h in holonomies):
             raise ValueError("All holonomies must be instances of Holonomy class.")
-        self.connectivty = connectivty
-        self.spins = spins
-        self.holonomies = holonomies
+        self.connectivty = [tuple(e) for e in connectivty]
+        self.spins = list(spins)
+        self.holonomies = list(holonomies)
         self.G = nx.Graph(self.connectivty)
-        for i, (u, v) in enumerate(self.G.edges()):
-            self.G[u][v]['spin'] = self.spins[i]
-            self.G[u][v]['h'] = self.holonomies[i]
+        # Attach the data to the edges in INPUT order: nx.Graph(...).edges()
+        # iterates in its own order, which in general differs from it.
+        for (u, v), spin, h in zip(self.connectivty, self.spins, self.holonomies):
+            self.G[u][v]['spin'] = spin
+            self.G[u][v]['h'] = h
         self._tensor_network = None
         self._tensor_network_contracted_symbolic = None
         self._state_quimb = None
         self._state_vector = None
+
+    def _pairs(self) -> list[tuple[int, int]]:
+        '''Leg-index pair of every edge, in input order (`edges_to_pairs`).'''
+        return edges_to_pairs(self.connectivty, N=self.G.number_of_nodes())
+
+    def _slot_spins(self) -> list[list]:
+        '''
+        Spins on the four legs of every node, in SLOT order: the order in which
+        `edges_to_pairs` assigns slots, i.e. the order the input edge list
+        visits the node. The Wigner 4j tensor of node v must be built with its
+        spins in this order, or its legs would not match the links joined to them.
+        '''
+        slots = [[] for _ in range(self.G.number_of_nodes())]
+        for (u, v), spin in zip(self.connectivty, self.spins):
+            slots[u].append(spin)
+            slots[v].append(spin)
+        return slots
 
     def draw(self) -> None:
         '''
@@ -584,11 +608,11 @@ class SpinNetwork:
             qtn.TensorNetwork: Tensor network representation of the spin network state.
         '''
         if self._tensor_network is None:
-            pairs = edges_to_pairs(self.G.edges())
+            pairs = self._pairs()
             N = self.G.number_of_nodes()
-            iotas = [Wigner4j(
-                *[self.G[i][v].get('spin') for v in self.G.neighbors(i)]
-            ).tensor_quimb(id = str(i)) for i in range(N)]
+            slot_spins = self._slot_spins()
+            iotas = [Wigner4j(*slot_spins[i]).tensor_quimb(id=str(i))
+                     for i in range(N)]
             ghs = [holonomy.tensor_quimb(id=str(i)) for i, holonomy in enumerate(self.holonomies)]
             for i,(p,q) in enumerate(pairs):
                 qtn.connect(iotas[p//4], ghs[i],p%4+1,0)
@@ -612,24 +636,23 @@ class SpinNetwork:
 
         N = self.G.number_of_nodes()
 
-        # One Wigner4j tensor per node; neighbor order matches edges_to_pairs
+        # One Wigner4j tensor per node, legs in slot order (edges_to_pairs)
+        slot_spins = self._slot_spins()
         T_list = [
             np.asarray(
-                Wigner4j(*[self.G[i][v]['spin'] for v in self.G.neighbors(i)])
-                .tensor_symbolic()
-                .tolist(),
+                Wigner4j(*slot_spins[i]).tensor_symbolic().tolist(),
                 dtype=object
             )
             for i in range(N)
         ]
 
-        # One holonomy matrix per edge, in G.edges() order = self.holonomies order
+        # One holonomy matrix per edge, in input order -- the order of pairs
         H_list = [
             np.asarray(h.tensor_symbolic().tolist(), dtype=object)
             for h in self.holonomies
         ]
 
-        pairs = edges_to_pairs(list(self.G.edges()))
+        pairs = self._pairs()
 
         R = contract_network(T_list, pairs, H=H_list)
         R = Array(R.tolist())
