@@ -9,11 +9,34 @@ Conventions (shared by the whole package, including `spinnet_mi.engine`):
 - link tensors sit on edges and join two leg indices.
 """
 
+import re
+
 import networkx as nx
 import numpy as np
 import quimb.tensor as qtn
 
 from .tensors import get_iota, singlet
+
+
+def index_sort_key(ix: str) -> tuple:
+    '''
+    Sort key putting index names in NUMERIC order of their digit groups.
+
+    Plain `sorted` on quimb index names is lexicographic, so it orders
+    'k0', 'k1', 'k10', 'k11', 'k2', ... -- silently permuting the axes of a
+    dense state for N >= 11 (and of its qubit labels). This key gives
+    'k0', 'k1', ..., 'k9', 'k10', 'k11', and keeps the 'k' legs before the
+    boundary 'm{i}_4' legs.
+
+    Args:
+        ix (str): index name, e.g. 'k10' or 'm3_4'.
+
+    Returns:
+        tuple: comparable key, digit groups compared as integers and the rest
+            as text (the two are tagged so they never compare against each other).
+    '''
+    return tuple((0, int(p)) if p.isdigit() else (1, p)
+                 for p in re.split(r'(\d+)', ix))
 
 
 def edges_to_pairs(edges: list[tuple[int, int]], N: int = None) -> list[tuple[int, int]]:
@@ -216,9 +239,11 @@ def get_state_tensor(network: qtn.TensorNetwork, normalize: bool = True) -> np.n
         network (qtn.TensorNetwork): Tensor network of the spin-network state.
         normalize (bool): Whether to normalize the state vector. Default True.
     Returns:
-        np.ndarray: State vector, axes ordered by the sorted outer index names.
+        np.ndarray: State vector, axes ordered by the outer index names sorted
+        NUMERICALLY (k0, k1, ..., k9, k10, ...; see `index_sort_key`), i.e. by
+        node label -- not lexicographically.
     '''
-    nodes = sorted(network.outer_inds())
+    nodes = sorted(network.outer_inds(), key=index_sort_key)
     state = (network ^ ...).to_dense(nodes)
     if normalize:
         dot = (state.conj() * state).sum()

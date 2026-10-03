@@ -384,6 +384,25 @@ def test_circuit_holonomy_matches_network():
     assert abs(abs(np.vdot(ident.ravel(), sm.circuit_state(G).ravel())) - 1) < 1e-12
 
 
+def test_get_state_tensor_axis_order_at_n_ge_10():
+    """Axes of the dense state must follow NODE order, not string order.
+
+    `sorted(net.outer_inds())` is lexicographic, so from N = 11 on it puts
+    'k10' between 'k1' and 'k2' and silently permutes the state's axes.
+    """
+    from spinnet_mi.network import contract_state, index_sort_key
+
+    assert sorted(["k0", "k10", "k2", "m3_4", "m12_4"], key=index_sort_key) == \
+        ["k0", "k2", "k10", "m3_4", "m12_4"]
+
+    for n in (5, 12):
+        G = nx.random_regular_graph(4, n, seed=1)
+        net = sm.flat_network(G)
+        v = sm.get_state_tensor(net)
+        ref = contract_state(net).to_dense([f"k{i}" for i in range(n)]).ravel()
+        assert abs(abs(np.vdot(v, ref)) - 1) < 1e-10
+
+
 def test_engine_optional():
     # engine (sympy) is optional; if importable, its iota must be orthonormal
     try:
