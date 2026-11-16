@@ -1,6 +1,5 @@
 """
-Drawing and export helpers for MI structures. Drawing requires matplotlib
-(optional dependency: `spinnet-mi[viz]`).
+Drawing and export helpers for MI structures.
 """
 
 import json

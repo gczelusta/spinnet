@@ -43,10 +43,11 @@ automorphism-covariance proposition behind the reduction.
 ## Install
 
 ```bash
-pip install .            # core: numpy, networkx, quimb, pynauty
+pip install .            # core: numpy, networkx, quimb, pynauty, matplotlib -- MI/RDM numerics and drawing
 pip install .[engine]    # + sympy: general engine (arbitrary spins/holonomies)
-pip install .[viz]       # + matplotlib: drawing MI structures
 pip install .[circuits]  # + pennylane: compiling networks to circuits
+pip install .[kahypar]   # + kahypar: better cotengra paths for large, high-treewidth networks
+pip install .[all]       # all of the above
 ```
 
 `pynauty` compiles a C extension; it needs a C compiler if no wheel matches
@@ -230,8 +231,11 @@ interrupted run continues with `--resume`.
 
 MkDocs site (guide + full API reference generated from the docstrings):
 
+The docs toolchain is a development dependency group (PEP 735), not a
+user-facing extra:
+
 ```bash
-pip install .[docs]
+uv sync --group docs            # or: pip install --group docs   (pip >= 25.1)
 mkdocs serve      # live preview at http://127.0.0.1:8000
 mkdocs build      # static site in site/
 ```

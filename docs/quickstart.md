@@ -81,7 +81,7 @@ Both `mi_from_graph*` and `mutual_information_structure*` accept:
 
 ```python
 mi = sm.mi_from_graph(G)
-sm.draw_mi_graph(G, mi, scale=20)           # edge width ∝ MI (needs [viz])
+sm.draw_mi_graph(G, mi, scale=20)           # edge width ∝ MI
 print(sm.stats_of_mi(mi))                   # 'Mean: ... std: ...'
 sm.mi_to_json(mi, N=5, gi=0)                # ./mi_graph_N5_index0.json
 ```
