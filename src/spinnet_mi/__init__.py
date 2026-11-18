@@ -1,12 +1,13 @@
 """
 spinnet-mi: exact intertwiner mutual information of flat spin-network states.
 
-Flat sector of loop quantum gravity: closed 4-regular simple graphs, all links
+Flat sector of loop quantum gravity: closed 4-valent graphs, all links
 in the fundamental j=1/2 representation with trivial holonomy. Each node is a
 qubit (2-dimensional intertwiner space); the package computes the gauge-
 invariant intertwiner MI between nodes, exactly, by tensor-network contraction,
 with an optional automorphism-orbit reduction that computes one reduced density
-matrix per orbit.
+matrix per orbit. Graphs may be simple (nx.Graph) or multigraphs
+(nx.MultiGraph) with parallel links and self-loops.
 
 Quick start:
 
@@ -29,7 +30,8 @@ from .circuits import (build_circuit, circuit_depth, circuit_state,
 from .entropy import (entropy, entropy_from_rho, entropy_from_state,
                       mi_from_graph, mutual_info,
                       mutual_information_structure)
-from .network import (contract_state, edges_to_pairs, flat_network,
+from .network import (adjacent_pairs, check_four_valent, contract_state,
+                      edges_to_pairs, flat_network, is_simple,
                       get_network, get_path_optimizer, get_state_tensor,
                       pairs_to_edges, partial_trace, reduce_rho,
                       rho_from_state)
@@ -46,6 +48,7 @@ __version__ = "0.1.0"
 __all__ = [
     "get_iota", "singlet",
     "edges_to_pairs", "pairs_to_edges", "get_network", "flat_network",
+    "adjacent_pairs", "check_four_valent", "is_simple",
     "contract_state", "get_state_tensor", "partial_trace", "get_path_optimizer",
     "rho_from_state", "reduce_rho",
     "entropy", "entropy_from_rho", "entropy_from_state", "mutual_info",

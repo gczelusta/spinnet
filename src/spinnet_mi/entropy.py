@@ -10,7 +10,7 @@ import networkx as nx
 import numpy as np
 import quimb.tensor as qtn
 
-from .network import (contract_state, edges_to_pairs, flat_network,
+from .network import (adjacent_pairs, contract_state, edges_to_pairs, flat_network,
                       get_path_optimizer, partial_trace, reduce_rho,
                       rho_from_state)
 
@@ -162,8 +162,10 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
 
     Args:
         net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
-        G (nx.Graph): graph representing the probed structure.
-        full (bool): if True, MI for all node pairs; else only edges of G.
+        G (nx.Graph or nx.MultiGraph): graph representing the probed structure.
+        full (bool): if True, MI for all node pairs; else for every pair of
+            distinct adjacent nodes, once (self-loops and repeated parallel
+            links are skipped; see network.adjacent_pairs).
         optimize (str or cotengra optimizer): contraction path for the
             large-N path (default: get_path_optimizer()).
         dense_max_n (int): contract the dense 2^N state once up to this N
@@ -174,13 +176,12 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
         dict[tuple[int, int], float]: pair -> mutual information (bits).
     '''
     N = G.number_of_nodes()
-    if full:
-        G = nx.complete_graph(N)
+    probed = adjacent_pairs(G, full=full)
     rho = _rho_fn(net, N, dense_max_n, optimize,
                   ask_before_contract=ask_before_contract, progbar=progbar)
 
     ent1, ent2 = {}, {}
-    for e in G.edges():
+    for e in probed:
         a, b = (e[0], e[1]) if e[0] <= e[1] else (e[1], e[0])
         rho_ab = rho((a, b))
         ent2[e] = entropy_from_rho(rho_ab)
@@ -188,11 +189,12 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
             ent1[a] = _site_entropy(rho_ab, 0)
         if b not in ent1:
             ent1[b] = _site_entropy(rho_ab, 1)
-    # Nodes touched by no edge (none on a 4-regular graph) still need their own.
-    for v in G.nodes():
+    # Nodes on no probed pair (e.g. a node whose links are all self-loops)
+    # still need their own entropy.
+    for v in range(N):
         if v not in ent1:
             ent1[v] = entropy_from_rho(rho([v]))
-    return {e: ent1[e[0]] + ent1[e[1]] - ent2[e] for e in G.edges()}
+    return {e: ent1[e[0]] + ent1[e[1]] - ent2[e] for e in probed}
 
 
 def mi_from_graph(G: nx.Graph, full: bool = False, optimize=None,
@@ -203,8 +205,10 @@ def mi_from_graph(G: nx.Graph, full: bool = False, optimize=None,
     mutual_information_structure.
 
     Args:
-        G (nx.Graph): closed 4-regular simple graph, nodes labelled 0..N-1.
-        full (bool): if True, MI for all node pairs; else only edges of G.
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
+            0..N-1; parallel links and self-loops are allowed.
+        full (bool): if True, MI for all node pairs; else for every pair of
+            distinct adjacent nodes (see mutual_information_structure).
         optimize (str or cotengra optimizer): see mutual_information_structure.
         dense_max_n (int): see mutual_information_structure.
         ask_before_contract (bool): whether to ask before each contraction.

@@ -163,6 +163,15 @@ PennyLane installed.
 - Nodes are labelled `0..N-1`; qubit index of node `i` is the open tensor index
   `k{i}`. Leg index = `4*node + slot`, slots assigned in edge-list order
   (`edges_to_pairs`).
+- Graphs may be simple (`nx.Graph`) or multigraphs (`nx.MultiGraph`) with
+  parallel links and self-loops; every node must be 4-valent (a self-loop counts
+  twice). A self-loop occupies two slots of its node. MI and RDMs are reported
+  for pairs of *distinct* nodes, each pair once however many links join it
+  (`adjacent_pairs`); symmetry reduction uses the automorphisms of the
+  multigraph (they must preserve link multiplicities and loops). RDM files store
+  a simple graph as graph6 and a multigraph as its link list. The circuit
+  compiler accepts parallel links but not self-loops (a node with a self-loop is
+  a pure qubit that acts on the rest as a single link; remove it first).
 - Every link carries the singlet `(|01> - |10>)/sqrt(2)`; the bundled
   4-valent $j=1/2$ intertwiner basis is orthonormal.
 - Entropies/MI are in **bits** (base-2 logarithms) by default.

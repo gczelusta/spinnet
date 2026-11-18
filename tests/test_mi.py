@@ -5,6 +5,8 @@ Runnable without pytest:  python tests/test_mi.py
 (also collectable by pytest).
 """
 
+import itertools
+import os
 import pathlib
 import sys
 import tempfile
@@ -485,6 +487,208 @@ def test_engine_spins_and_holonomies_follow_input_order():
         # reordering the input only relabels slots: local unitaries per node
         for k in reference:
             assert abs(ent[k] - reference[k]) < 1e-10, (trial, k)
+
+
+# ---------------------------------------------------------------------------
+# Multigraphs: parallel links and self-loops
+# ---------------------------------------------------------------------------
+def _k5_minus_edge(offset=0, missing=(0, 1)):
+    """Edges of K5 minus one edge on nodes offset..offset+4."""
+    a, b = missing
+    return [(offset + i, offset + j) for i, j in itertools.combinations(range(5), 2)
+            if (i, j) != (a, b)]
+
+
+def _multigraph(edges):
+    G = nx.MultiGraph()
+    G.add_nodes_from(range(1 + max(max(e) for e in edges)))
+    G.add_edges_from(edges)
+    return G
+
+
+K5_EDGE_MI_EXACT = 0.1226129357033865
+
+
+def test_edges_to_pairs_self_loops_and_parallel_links():
+    # a self-loop takes two different slots of its node
+    assert sm.edges_to_pairs([(0, 0), (0, 0)]) == [(0, 1), (2, 3)]
+    # dipole: four parallel links
+    assert sm.edges_to_pairs([(0, 1)] * 4) == [(0, 4), (1, 5), (2, 6), (3, 7)]
+    # simple graphs unchanged
+    assert sm.edges_to_pairs([(0, 1), (0, 4), (0, 3), (0, 2), (1, 2), (1, 4), (1, 3),
+                              (2, 4), (2, 3), (3, 4)])[:3] == [(0, 4), (1, 16), (2, 12)]
+    # every slot exactly once
+    G = _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))
+    slots = sorted(x for p in sm.edges_to_pairs(G.edges(), N=6) for x in p)
+    assert slots == list(range(24))
+
+
+def test_check_four_valent_and_adjacent_pairs():
+    sm.check_four_valent(nx.complete_graph(5))
+    for bad in (nx.cycle_graph(5), nx.relabel_nodes(nx.complete_graph(5), {0: 7})):
+        try:
+            sm.check_four_valent(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("expected ValueError")
+    G = _multigraph([(0, 1)] * 3 + [(0, 2), (1, 3)] + _k5_minus_edge(2, missing=(0, 1)))
+    sm.check_four_valent(G)
+    pairs = sm.adjacent_pairs(G)
+    assert pairs.count((0, 1)) == 1 and len(pairs) == len(set(pairs))
+    assert all(u != v for u, v in pairs)
+    K5 = nx.complete_graph(5)
+    assert sm.adjacent_pairs(K5) == list(K5.edges())       # simple: unchanged
+    assert sm.is_simple(K5) and not sm.is_simple(G)
+
+
+def test_dipole_is_maximally_entangled():
+    G = _multigraph([(0, 1)] * 4)
+    for fn in (sm.mi_from_graph, sm.mi_from_graph_symmetric):
+        mi = fn(G)
+        assert list(mi) == [(0, 1)] and abs(mi[(0, 1)] - 2) < 1e-12
+    assert sm.is_vertex_transitive(G) and sm.is_edge_transitive(G)
+
+
+def test_self_loop_node_is_pure_and_acts_as_a_link():
+    # node 0 has a self-loop and links to 1, 2; nodes 1..5 form K5 minus (1, 2)
+    G = _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))
+    plain = sm.mi_from_graph(G, full=True)
+    sym = sm.mi_from_graph_symmetric(G, full=True)
+    net_path = sm.mutual_information_structure(sm.flat_network(G), G, full=True, dense_max_n=0)
+    for k in plain:
+        assert abs(plain[k] - sym[k]) < 1e-10 and abs(plain[k] - net_path[k]) < 1e-10, k
+        if 0 in k:
+            assert abs(plain[k]) < 1e-12, k                     # uncorrelated
+        else:
+            assert abs(plain[k] - K5_EDGE_MI_EXACT) < 1e-12, k   # the rest is K5
+    rdms = sm.rdm_structure(sm.flat_network(G), G)
+    rho0 = rdms[(0,)]
+    assert abs(np.trace(rho0 @ rho0).real - 1) < 1e-12           # pure
+
+
+def test_two_link_reduction_matches_reduced_multigraph():
+    # graph (12,1543): {0,3,5,7,9} = K5 minus (7,9), attached by 9-2 and 7-10
+    edges = [(0, 3), (0, 5), (0, 7), (0, 9), (1, 4), (1, 6), (1, 8), (1, 11), (2, 6),
+             (2, 8), (2, 9), (2, 10), (3, 5), (3, 7), (3, 9), (4, 8), (4, 10), (4, 11),
+             (5, 7), (5, 9), (6, 10), (6, 11), (7, 10), (8, 11)]
+    G = nx.Graph(edges)
+    full = sm.mi_from_graph(G, full=True)
+    rest = [1, 2, 4, 6, 8, 10, 11]
+    idx = {v: i for i, v in enumerate(rest)}
+    red = [(idx[u], idx[v]) for u, v in edges if u in idx and v in idx] + [(idx[2], idx[10])]
+    R = _multigraph(red)
+    reduced = sm.mi_from_graph(R, full=True)
+    for a, b in itertools.combinations(rest, 2):
+        assert abs(full[(a, b)] - reduced[(idx[a], idx[b])]) < 1e-12, (a, b)
+    assert abs(full[(2, 10)] - 1.0814635967629906) < 1e-12
+    block = [0, 3, 5, 7, 9]
+    for a in block:
+        for b in rest:
+            assert abs(full[tuple(sorted((a, b)))]) < 1e-12
+
+
+def test_cut_vertex_is_pure():
+    # node 0 hangs between two copies of K5 minus an edge (simple graph, N = 11)
+    edges = ([(0, 1), (0, 2), (0, 6), (0, 7)] + _k5_minus_edge(1) + _k5_minus_edge(6))
+    G = nx.Graph(edges)
+    assert list(nx.articulation_points(G)) == [0]
+    rdms = sm.rdm_structure(sm.flat_network(G), G, full=True)
+    assert abs(np.trace(rdms[(0,)] @ rdms[(0,)]).real - 1) < 1e-12
+    mi = sm.mi_from_rdms(rdms)
+    assert max(abs(v) for (a, b), v in mi.items() if (a < 6) != (b < 6) or 0 in (a, b)) < 1e-12
+
+
+def test_multigraph_automorphisms_respect_multiplicities():
+    # C4 with links 0-1 and 2-3 tripled: the underlying simple graph C4 is
+    # edge-transitive, the multigraph is not (triple vs single links)
+    G = _multigraph([(0, 1)] * 3 + [(1, 2)] + [(2, 3)] * 3 + [(3, 0)])
+    assert sm.is_vertex_transitive(G) and not sm.is_edge_transitive(G)
+    assert sm.is_edge_transitive(nx.cycle_graph(4))
+    # doubled C4: every link doubled, symmetric like C4
+    D = _multigraph([(i, (i + 1) % 4) for i in range(4)] * 2)
+    assert sm.is_vertex_transitive(D) and sm.is_edge_transitive(D)
+    # plain and symmetry-reduced pipelines agree, also on all pairs and via RDMs
+    for H in (G, D, _multigraph([(0, 1)] * 3 + [(0, 2), (1, 3)] + _k5_minus_edge(2))):
+        a = sm.mi_from_graph(H, full=True)
+        b = sm.mi_from_graph_symmetric(H, full=True)
+        rd = sm.rdm_structure(sm.flat_network(H), H, full=True, symmetric=True)
+        c = sm.mi_from_rdms(rd, G=H, full=True)
+        for k in a:
+            assert abs(a[k] - b[k]) < 1e-10 and abs(a[k] - c[k]) < 1e-10, k
+
+
+def test_rdm_files_store_multigraphs():
+    G = _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "loop.npz")
+        rdms = sm.rdm_structure(sm.flat_network(G), G, save_path=path)
+        loaded, meta = sm.load_rdms(path)
+        assert meta["multigraph_edges"] == [list(e) for e in G.edges()]
+        assert "graph6" not in meta and meta["complete"]
+        for k in rdms:
+            assert np.allclose(loaded[k], rdms[k])
+        # resuming with a different graph is refused
+        H = _multigraph([(0, 1)] * 3 + [(0, 2), (1, 3)] + _k5_minus_edge(2))
+        try:
+            sm.rdm_structure(sm.flat_network(H), H, save_path=path)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("expected ValueError for a different graph")
+
+
+def test_engine_multigraph_matches_flat_state():
+    try:
+        import sympy  # noqa: F401
+    except ImportError:
+        print("  (sympy not installed -- engine multigraph test skipped)")
+        return
+    from sympy import Rational
+
+    from spinnet_mi.engine import Holonomy, SpinNetwork
+    edges = [(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1)
+    j = Rational(1, 2)
+    sn = SpinNetwork(edges, [j] * len(edges), [Holonomy(j, 1, 0) for _ in edges])
+    assert sn.G.is_multigraph()
+    psi = np.asarray(sn.state_vector(), dtype=complex).reshape((2,) * 6)
+    pairs = list(itertools.combinations(range(6), 2))
+    mi_engine = _mi_from_vector(psi, 6, pairs)
+    mi_flat = sm.mi_from_graph(_multigraph(edges), full=True)
+    for k in pairs:
+        assert abs(mi_engine[k] - mi_flat[k]) < 1e-10, k
+
+
+def test_circuit_multigraph_and_loops():
+    try:
+        import pennylane  # noqa: F401
+    except ImportError:
+        print("  (pennylane not installed -- circuit multigraph test skipped)")
+        return
+    D = _multigraph([(i, (i + 1) % 4) for i in range(4)] * 2)     # doubled C4
+    spec = sm.build_circuit(D)
+    m = sm.metrics(D, spec["order"])
+    assert spec["n_wires"] == m["qubits"]
+    assert sorted(spec["res"] + spec["proj"]) == list(range(spec["n_wires"]))
+    assert len(set(spec["directed"])) == D.number_of_edges()       # links distinct
+    psi = sm.circuit_state(D)
+    pairs = list(itertools.combinations(range(4), 2))
+    mi_c = _mi_from_vector(psi, 4, pairs)
+    mi_f = sm.mi_from_graph(D, full=True)
+    for k in pairs:
+        assert abs(mi_c[k] - mi_f[k]) < 1e-10, k
+    # the network built from the compiler's own pairing is the same state
+    net = sm.get_network([sm.singlet()] * D.number_of_edges(), spec["pairs"], sm.get_iota(), N=4)
+    ref = np.asarray(sm.contract_state(net).transpose(*[f"k{i}" for i in range(4)]).data).ravel()
+    assert abs(abs(np.vdot(psi.ravel(), ref / np.linalg.norm(ref))) - 1) < 1e-10
+    # self-loops are rejected with a clear message
+    L = _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))
+    try:
+        sm.build_circuit(L)
+    except ValueError as exc:
+        assert "self-loop" in str(exc)
+    else:
+        raise AssertionError("expected ValueError for a self-loop")
 
 
 if __name__ == "__main__":

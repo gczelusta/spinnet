@@ -7,6 +7,8 @@ import json
 import networkx as nx
 import numpy as np
 
+from .network import adjacent_pairs
+
 
 def draw_mi_graph(G: nx.Graph, mis: dict[tuple[int, int], float], scale: float = 20,
                   full: bool = False, pos=None) -> None:
@@ -14,17 +16,19 @@ def draw_mi_graph(G: nx.Graph, mis: dict[tuple[int, int], float], scale: float =
     Draw the graph with edge widths proportional to mutual information.
 
     Args:
-        G (nx.Graph): graph to be drawn.
+        G (nx.Graph or nx.MultiGraph): graph to be drawn. Each pair of adjacent
+            nodes is drawn once with its MI (parallel links and self-loops of a
+            multigraph are not drawn separately).
         mis (dict[tuple[int, int], float]): MI structure (keys as returned by
-            the *_structure functions, i.e. keyed by G.edges() order).
+            the *_structure functions, see network.adjacent_pairs).
         scale (float): scaling factor for edge widths.
         full (bool): if True draw all node pairs (mis must be a full structure).
         pos (dict): optional networkx layout (node -> position).
     '''
-    if full:
-        G = nx.complete_graph(G.number_of_nodes())
     H = nx.Graph()
-    H.add_weighted_edges_from([(u, v, scale * mis[(u, v)]) for u, v in G.edges()])
+    H.add_nodes_from(range(G.number_of_nodes()))
+    H.add_weighted_edges_from([(u, v, scale * mis[(u, v)])
+                               for u, v in adjacent_pairs(G, full=full)])
     widths = [H[u][v]['weight'] for u, v in H.edges()]
     if pos:
         nx.draw(H, with_labels=True, width=widths, pos=pos)

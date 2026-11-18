@@ -2,8 +2,10 @@
 
 ## Edge MI of a flat spin-network state
 
-The highest-level entry points take a `networkx` graph (closed, 4-regular,
-simple, nodes labelled `0..N-1`) and return `{(u, v): MI}` in **bits**:
+The highest-level entry points take a `networkx` graph (closed, 4-valent, nodes
+labelled `0..N-1`; an `nx.MultiGraph` with parallel links and self-loops is
+accepted too) and return `{(u, v): MI}` in **bits**, one entry per pair of
+distinct adjacent nodes:
 
 ```python
 import networkx as nx

@@ -7,6 +7,12 @@ Conventions (shared by the whole package, including `spinnet_mi.engine`):
 - a *leg index* is 4*node + slot, slot in {0, 1, 2, 3}, assigned to the edges
   of a node in the order the edge list visits them (`edges_to_pairs`);
 - link tensors sit on edges and join two leg indices.
+
+Graphs may be simple (`nx.Graph`) or multigraphs (`nx.MultiGraph`): parallel
+links and self-loops are allowed everywhere in the package (a self-loop uses
+two slots of its node; `G.degree` counts it twice). Pairs of nodes -- for MI,
+RDMs and symmetry -- are always distinct nodes u != v, each listed once however
+many links join them (`adjacent_pairs`).
 """
 
 import re
@@ -52,9 +58,14 @@ def edges_to_pairs(edges: list[tuple[int, int]], N: int = None) -> list[tuple[in
     Returns:
         list of tuple of int: One (leg, leg) pair per edge.
 
+    Repeated edges (parallel links) and self-loops (u, u) are allowed; a
+    self-loop takes two consecutive slots of its node.
+
     Usage example:
         >>> edges_to_pairs([(0, 1), (0, 4), (0, 3), (0, 2), (1, 2), (1, 4), (1, 3), (2, 4), (2, 3), (3, 4)])
         [(0, 4), (1, 16), (2, 12), (3, 8), (5, 9), (6, 17), (7, 13), (10, 18), (11, 14), (15, 19)]
+        >>> edges_to_pairs([(0, 0), (0, 0)])          # one node with two loops
+        [(0, 1), (2, 3)]
     '''
     edges = list(edges)
     if N is None:
@@ -62,9 +73,14 @@ def edges_to_pairs(edges: list[tuple[int, int]], N: int = None) -> list[tuple[in
     counter = N * [0]
     pairs = []
     for e in edges:
-        pairs.append((int(4 * e[0] + counter[e[0]]), int(4 * e[1] + counter[e[1]])))
-        counter[e[0]] += 1
-        counter[e[1]] += 1
+        u, v = int(e[0]), int(e[1])
+        # Take the slot at u before taking the one at v: for a self-loop (u == v)
+        # the two ends must occupy two different slots of the same node.
+        p = 4 * u + counter[u]
+        counter[u] += 1
+        q = 4 * v + counter[v]
+        counter[v] += 1
+        pairs.append((p, q))
     return pairs
 
 
@@ -113,17 +129,68 @@ def get_network(link_states: list[np.ndarray], pairs: list[tuple[int, int]],
     return tn
 
 
+def check_four_valent(G: nx.Graph) -> None:
+    '''
+    Raise ValueError unless G is a closed 4-valent (multi)graph with nodes
+    labelled 0..N-1. Self-loops count twice towards the degree.
+    '''
+    N = G.number_of_nodes()
+    if sorted(G.nodes()) != list(range(N)):
+        raise ValueError("nodes must be labelled 0..N-1 "
+                         "(use nx.convert_node_labels_to_integers)")
+    bad = {v: d for v, d in G.degree() if d != 4}
+    if bad:
+        raise ValueError(f"every node must be 4-valent (a self-loop counts twice); "
+                         f"degrees found: {bad}")
+
+
+def adjacent_pairs(G: nx.Graph, full: bool = False) -> list[tuple[int, int]]:
+    '''
+    The node pairs probed by the MI / RDM functions.
+
+    full=False: every pair of DISTINCT adjacent nodes, once, oriented and ordered
+    as G.edges() first yields it (self-loops and repeated parallel links are
+    skipped). For a simple graph without loops this is exactly list(G.edges()),
+    so results keyed by these pairs are unchanged for simple graphs.
+
+    full=True: all node pairs, as nx.complete_graph(N).edges() yields them.
+    '''
+    if full:
+        return list(nx.complete_graph(G.number_of_nodes()).edges())
+    seen, out = set(), []
+    for e in G.edges():
+        u, v = e[0], e[1]
+        if u == v:
+            continue
+        key = (u, v) if u <= v else (v, u)
+        if key not in seen:
+            seen.add(key)
+            out.append((u, v))
+    return out
+
+
+def is_simple(G: nx.Graph) -> bool:
+    '''True if G has neither parallel links nor self-loops.'''
+    if nx.number_of_selfloops(G):
+        return False
+    if G.is_multigraph():
+        return all(G.number_of_edges(u, v) == 1 for u, v in G.edges())
+    return True
+
+
 def flat_network(G: nx.Graph, simplify: bool = False) -> qtn.TensorNetwork:
     '''
     Tensor network of the FLAT state (j=1/2, trivial holonomy) on the graph G:
     every link carries the singlet, every node the 4-valent j=1/2 iota.
 
     Args:
-        G (nx.Graph): closed 4-regular simple graph, nodes labelled 0..N-1.
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
+            0..N-1; parallel links and self-loops are allowed.
         simplify (bool): Whether to simplify the tensor network.
     Returns:
         qtn.TensorNetwork: network for |Psi_Gamma>, open indices k0..k{N-1}.
     '''
+    check_four_valent(G)
     pairs = edges_to_pairs(G.edges())
     link_states = [singlet() for _ in range(len(pairs))]
     return get_network(link_states, pairs, get_iota(), N=G.number_of_nodes(), simplify=simplify)

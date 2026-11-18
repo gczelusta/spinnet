@@ -45,7 +45,7 @@ import numpy as np
 import quimb.tensor as qtn
 
 from .entropy import _rho_fn, entropy_from_rho
-from .network import reduce_rho
+from .network import adjacent_pairs, is_simple, reduce_rho
 from .symmetry import _autgrp, pair_orbit_reps
 
 
@@ -61,6 +61,18 @@ def _unit_trace(rho: np.ndarray) -> np.ndarray:
 
 def _graph6(G: nx.Graph) -> str:
     return nx.to_graph6_bytes(G, header=False).strip().decode()
+
+
+def _graph_record(G: nx.Graph) -> dict:
+    '''
+    How the graph is stored in an RDM file: a graph6 string for a simple graph
+    (unchanged format), the full link list in G.edges() order for a graph with
+    parallel links or self-loops (graph6 cannot represent those). The link order
+    also fixes the leg slots, hence the qubit basis.
+    '''
+    if is_simple(G):
+        return {"graph6": _graph6(G)}
+    return {"multigraph_edges": [[int(e[0]), int(e[1])] for e in G.edges()]}
 
 
 def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
@@ -125,8 +137,7 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
         ValueError: if `save_path` holds RDMs of a different graph.
     '''
     N = G.number_of_nodes()
-    Gp = nx.complete_graph(N) if full else G
-    pairs = sorted({_canon(e) for e in Gp.edges()})
+    pairs = sorted({_canon(e) for e in adjacent_pairs(G, full=full)})
 
     node_orbits = None
     if symmetric:
@@ -137,12 +148,13 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
     out: dict[tuple[int, ...], np.ndarray] = {}
     if save_path is not None and resume and os.path.exists(_npz_path(save_path)):
         out, old_meta = load_rdms(_npz_path(save_path))
-        old_g6 = old_meta.get("graph6")
-        if old_g6 is not None and old_g6 != _graph6(G):
+        new = _graph_record(G)
+        old = {k: old_meta[k] for k in ("graph6", "multigraph_edges") if k in old_meta}
+        if old and old != new:
             raise ValueError(
                 f"{_npz_path(save_path)} holds RDMs of a different graph "
-                f"(graph6 {old_g6!r} != {_graph6(G)!r}); the qubit basis is "
-                "defined relative to the graph, so they cannot be mixed. "
+                f"({old!r} != {new!r}); the qubit basis is defined relative to "
+                "the graph, so they cannot be mixed. "
                 "Use another path or resume=False.")
         pairs = [pair for pair in pairs if pair not in out]
 
@@ -179,9 +191,9 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
         # symmetric one.
         if symmetric:
             covered = {node_orbits[k[0]] for k in out if len(k) == 1}
-            missing = sorted({node_orbits[v] for v in Gp.nodes()} - covered)
+            missing = sorted({node_orbits[v] for v in range(N)} - covered)
         else:
-            missing = [v for v in Gp.nodes() if (v,) not in out]
+            missing = [v for v in range(N) if (v,) not in out]
         for v in missing:
             out[(v,)] = _unit_trace(get_rho([v]))
         completed = True
@@ -224,13 +236,12 @@ def orbit_map(G: nx.Graph, rdms: dict[tuple[int, ...], np.ndarray],
     '''
     N = G.number_of_nodes()
     generators, node_orbits = _autgrp(G)
-    Gp = nx.complete_graph(N) if full else G
 
     members: dict[tuple[int, ...], list[tuple[int, ...]]] = {}
-    pairs = sorted({_canon(e) for e in Gp.edges()})
+    pairs = sorted({_canon(e) for e in adjacent_pairs(G, full=full)})
     for pair, rep in pair_orbit_reps(pairs, generators).items():
         members.setdefault(rep, []).append(pair)
-    for v in Gp.nodes():
+    for v in range(N):
         members.setdefault((node_orbits[v],), []).append((v,))
 
     out: dict[tuple[int, ...], tuple[int, ...]] = {}
@@ -273,9 +284,8 @@ def mi_from_rdms(rdms: dict[tuple[int, ...], np.ndarray], base: float = 2,
 
     if G is not None:
         om = orbit_map(G, rdms, full=full)
-        Gp = nx.complete_graph(G.number_of_nodes()) if full else G
         mi = {}
-        for e in Gp.edges():
+        for e in adjacent_pairs(G, full=full):
             a, b = key = _canon(e)
             if key not in om:
                 continue                  # orbit not computed (partial file)
@@ -336,8 +346,10 @@ def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
     this to checkpoint a long run.
 
     Pass the graph: the qubit basis is only defined relative to it (see the
-    module docstring), and it is stored as a graph6 string so a later session
-    can rebuild the exact same state.
+    module docstring). A simple graph is stored as a graph6 string (meta key
+    `graph6`); a graph with parallel links or self-loops as its link list in
+    G.edges() order (meta key `multigraph_edges`), so a later session can
+    rebuild the exact same state.
 
     Args:
         path (str or Path): destination; `.npz` is appended if absent.
@@ -355,7 +367,7 @@ def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
     payload = {_key_to_str(k): np.asarray(v) for k, v in rdms.items()}
     info = dict(meta)
     if G is not None:
-        info["graph6"] = _graph6(G)
+        info.update(_graph_record(G))
         info["n_nodes"] = G.number_of_nodes()
     info["n_pairs"] = sum(1 for k in rdms if len(k) == 2)
     info["n_nodes_rdm"] = sum(1 for k in rdms if len(k) == 1)

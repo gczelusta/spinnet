@@ -79,18 +79,36 @@ LAYOUT = {
 }
 
 
+def _reject_loops(G: nx.Graph) -> None:
+    '''
+    The circuit compiler handles parallel links but not self-loops: a block
+    consumes links from earlier nodes and creates links to later ones, and a
+    loop joins two legs of the same node. A node with a self-loop is in a fixed
+    pure state and acts on the rest as a single link (two-link reduction), so
+    remove it -- join its two neighbours by a link -- before compiling.
+    '''
+    loops = sorted({e[0] for e in nx.selfloop_edges(G)})
+    if loops:
+        raise ValueError(f"self-loops at nodes {loops}: not supported by the circuit "
+                         "compiler; reduce them first (a node with a self-loop is a "
+                         "pure qubit and acts on the rest as a single link)")
+
+
 def indegrees(G: nx.Graph, order: list) -> dict:
     '''
-    Number of earlier neighbours of each node, i.e. its block type.
+    Number of links from earlier nodes into each node, i.e. its block type.
+    Parallel links count with their multiplicity.
 
     Args:
-        G (nx.Graph): closed 4-regular simple graph.
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph without
+            self-loops (parallel links allowed).
         order (list): topological order of the nodes (any permutation).
     Returns:
         dict: node -> in-degree in `order`, a key of BLOCK_NAME/LAYOUT.
     '''
+    _reject_loops(G)
     pos = {v: i for i, v in enumerate(order)}
-    return {v: sum(1 for u in G[v] if pos[u] < pos[v]) for v in G}
+    return {v: sum(1 for _, u in G.edges(v) if pos[u] < pos[v]) for v in G}
 
 
 def metrics(G: nx.Graph, order: list) -> dict:
@@ -118,7 +136,8 @@ def metrics(G: nx.Graph, order: list) -> dict:
     circuit_depth() for the real figure.
 
     Args:
-        G (nx.Graph): closed 4-regular simple graph.
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
+            allowed, no self-loops.
         order (list): topological order of the nodes.
     Returns:
         dict: qubits, projections, depth_model, one_qubit_gates,
@@ -160,17 +179,29 @@ def min_width_order(G: nx.Graph, beam_width: int = 300, seed: int = 0) -> list:
     A multigraph with a double link between the first two nodes can reach 2n+1.
 
     Args:
-        G (nx.Graph): closed 4-regular simple graph.
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
+            allowed, no self-loops.
         beam_width (int): states kept per layer; larger is slower and no worse.
         seed (int): tie-break seed, for reproducibility.
     Returns:
         list: node order minimising the number of qubits.
     '''
+    _reject_loops(G)
     rng = random.Random(seed)
     n = G.number_of_nodes()
     nodes = list(G.nodes())
     idx = {v: i for i, v in enumerate(nodes)}
-    mask = [sum(1 << idx[u] for u in G[v]) for v in nodes]
+    if G.is_multigraph():
+        # neighbours with their link multiplicity: the in-degree counts links
+        multi = [[(idx[u], G.number_of_edges(v, u)) for u in G[v]] for v in nodes]
+
+        def small_indegree(i, S):
+            return sum(m for j, m in multi[i] if S >> j & 1) <= 1
+    else:
+        mask = [sum(1 << idx[u] for u in G[v]) for v in nodes]
+
+        def small_indegree(i, S):
+            return (mask[i] & S).bit_count() <= 1
 
     level = {0: (0, [])}
     for _ in range(n):
@@ -179,7 +210,7 @@ def min_width_order(G: nx.Graph, beam_width: int = 300, seed: int = 0) -> list:
             for i in range(n):
                 if S >> i & 1:
                     continue
-                c = cost + (1 if (mask[i] & S).bit_count() <= 1 else 0)
+                c = cost + (1 if small_indegree(i, S) else 0)
                 T = S | 1 << i
                 if T not in nxt or c < nxt[T][0]:
                     nxt[T] = (c, order + [i])
@@ -200,12 +231,14 @@ def min_depth_order(G: nx.Graph, strategy: str = "DSATUR") -> list:
     exactly the depth-optimal orientation - and a poor one for width.
 
     Args:
-        G (nx.Graph): closed 4-regular simple graph.
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
+            allowed, no self-loops.
         strategy (str): networkx greedy_color strategy.
     Returns:
         list: depth-optimal node order.
     '''
-    colour = nx.coloring.greedy_color(G, strategy=strategy)
+    _reject_loops(G)
+    colour = nx.coloring.greedy_color(nx.Graph(G), strategy=strategy)
     return sorted(G.nodes(), key=lambda v: colour[v])
 
 
@@ -218,7 +251,8 @@ def pareto_order(G: nx.Graph, lam: float, iterations: int = 40000,
     trade-off is steeply asymmetric because shots scale as 2**qubits.
 
     Args:
-        G (nx.Graph): closed 4-regular simple graph.
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
+            allowed, no self-loops.
         lam (float): weight of depth relative to qubits.
         iterations (int): annealing steps.
         seed (int): RNG seed.
@@ -264,10 +298,14 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
     `spinnet_mi.get_network` builds the tensor network of the same state.
 
     Args:
-        G (nx.Graph): closed 4-regular simple graph, nodes labelled 0..N-1.
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
+            0..N-1; parallel links are allowed, self-loops are not (reduce
+            them first, see _reject_loops).
         order (list): topological order; default `min_width_order(G)`.
         holonomies (dict): {(u, v): 2x2 array} for the link oriented u->v in
-            the spin network. Where the topological order reverses a link, the
+            the spin network; for parallel links of a multigraph use
+            {(u, v, key): ...} with the MultiGraph edge key ((u, v) is accepted
+            only if there is a single link between u and v). Where the topological order reverses a link, the
             inverse is used. Default None is the flat (trivial-holonomy) state.
             Convention (verified against the tensor network): h acts on the
             leg at the TARGET node v. With the link matrix L[i, j] carrying
@@ -290,10 +328,34 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
             {"A": blocks.circA, "B": blocks.circB, "C": blocks.circC,
              "D": blocks.circD, "E": blocks.circE})
 
+    _reject_loops(G)
     if order is None:
         order = min_width_order(G)
     pos = {v: i for i, v in enumerate(order)}
-    directed = [(u, v) if pos[u] < pos[v] else (v, u) for u, v in G.edges()]
+    # A link is (u, v) for a simple graph and (u, v, key) for a multigraph, so
+    # that parallel links are distinct dictionary keys (wires, slots).
+    links = list(G.edges(keys=True)) if G.is_multigraph() else list(G.edges())
+    directed = [(e[0], e[1]) + tuple(e[2:]) if pos[e[0]] < pos[e[1]]
+                else (e[1], e[0]) + tuple(e[2:]) for e in links]
+
+    def holonomy(e):
+        '''Holonomy of the oriented link e (None = identity).'''
+        if not holonomies:
+            return None
+        a, b, rest = e[0], e[1], tuple(e[2:])
+        if (a, b) + rest in holonomies:
+            return holonomies[(a, b) + rest]
+        if (b, a) + rest in holonomies:                 # given for u <- v
+            return np.conjugate(holonomies[(b, a) + rest]).T
+        if rest and ((a, b) in holonomies or (b, a) in holonomies):
+            if G.number_of_edges(a, b) > 1:
+                raise ValueError(f"holonomy given for ({a}, {b}) but there are "
+                                 f"{G.number_of_edges(a, b)} links between them; "
+                                 "key parallel links as (u, v, key)")
+            if (a, b) in holonomies:
+                return holonomies[(a, b)]
+            return np.conjugate(holonomies[(b, a)]).T
+        return None
 
     incoming = {v: [] for v in G}
     outgoing = {v: [] for v in G}
@@ -340,12 +402,9 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
                 if e in done:
                     continue
                 done.add(e)
-                if holonomies:
-                    h = holonomies.get(e)
-                    if h is None and e[::-1] in holonomies:
-                        h = np.conjugate(holonomies[e[::-1]]).T
-                    if h is not None:
-                        qml.QubitUnitary(np.asarray(h), wires=wire[e])
+                h = holonomy(e)
+                if h is not None:
+                    qml.QubitUnitary(np.asarray(h), wires=wire[e])
             gate[name](wires=wires)
 
     pairs = [(4 * e[0] + slot[(e, e[0])], 4 * e[1] + slot[(e, e[1])])
@@ -403,7 +462,8 @@ def circuit_state(G: nx.Graph, order: list = None, holonomies: dict = None,
     which no observable depends on).
 
     Args:
-        G (nx.Graph): closed 4-regular simple graph, nodes labelled 0..N-1.
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
+            0..N-1; parallel links allowed, no self-loops.
         order (list): topological order; default `min_width_order(G)`.
         holonomies (dict): see `build_circuit`.
         blocks (module or dict): see `build_circuit`.
@@ -423,7 +483,8 @@ def circuit_depth(G: nx.Graph, order: list = None, blocks=None) -> int:
     Real depth after expanding into elementary gates (ASAP schedule).
 
     Args:
-        G (nx.Graph): closed 4-regular simple graph.
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
+            allowed, no self-loops.
         order (list): topological order; default `min_width_order(G)`.
         blocks (module or dict): see `build_circuit`.
     Returns:

@@ -13,7 +13,33 @@ import pynauty
 import quimb.tensor as qtn
 
 from .entropy import _rho_fn, _site_entropy, entropy_from_rho
-from .network import flat_network
+from .network import adjacent_pairs, flat_network, is_simple
+
+
+def _subdivision(G: nx.Graph, nodes: list) -> pynauty.Graph:
+    '''
+    Coloured simple graph whose automorphisms are those of the multigraph G.
+
+    Every link (including each parallel link and each self-loop) becomes an
+    extra vertex of a second colour, adjacent to the link's endpoints (to its
+    single endpoint for a self-loop). An automorphism of this graph restricted
+    to the original vertices is an automorphism of G, and every automorphism of
+    G (including any permutation of parallel links and of loops at a node)
+    lifts to one. Original vertices are 0..N-1 in the order of `nodes`, link
+    vertices N, N+1, ...
+    '''
+    idx = {v: i for i, v in enumerate(nodes)}
+    N = len(nodes)
+    adj = {i: set() for i in range(N)}
+    links = list(G.edges())
+    for k, e in enumerate(links):
+        w = N + k
+        adj[w] = {idx[e[0]], idx[e[1]]}
+        adj[idx[e[0]]].add(w)
+        adj[idx[e[1]]].add(w)
+    colouring = [set(range(N)), set(range(N, N + len(links)))] if links else [set(range(N))]
+    return pynauty.Graph(N + len(links), adjacency_dict={k: sorted(v) for k, v in adj.items()},
+                         vertex_coloring=colouring)
 
 
 def _autgrp(G: nx.Graph):
@@ -21,17 +47,28 @@ def _autgrp(G: nx.Graph):
     nauty automorphism data of G (nodes assumed labelled 0..N-1):
     (generators, node_orbits) with generators a list of permutations
     (gen[i] = image of node i) and node_orbits[v] = canonical orbit rep of v.
+
+    Simple graphs are passed to nauty directly; graphs with parallel links or
+    self-loops go through the coloured subdivision graph (`_subdivision`),
+    whose generators and orbits are restricted to the original nodes.
     '''
     N = G.number_of_nodes()
-    adj = {v: list(G.neighbors(v)) for v in range(N)}
-    g = pynauty.Graph(N, adjacency_dict=adj)
-    autgrp = pynauty.autgrp(g)
-    return autgrp[0], autgrp[3]
+    if is_simple(G):
+        adj = {v: list(G.neighbors(v)) for v in range(N)}
+        g = pynauty.Graph(N, adjacency_dict=adj)
+        autgrp = pynauty.autgrp(g)
+        return autgrp[0], autgrp[3]
+    autgrp = pynauty.autgrp(_subdivision(G, list(range(N))))
+    generators = [list(gen[:N]) for gen in autgrp[0]]
+    return generators, list(autgrp[3][:N])
 
 
 def is_vertex_transitive(G: nx.Graph) -> bool:
-    """Check if G is vertex-transitive using pynauty."""
+    """Check if G is vertex-transitive using pynauty (multigraphs allowed)."""
     n = G.number_of_nodes()
+    if not is_simple(G):
+        orbits = pynauty.autgrp(_subdivision(G, list(G.nodes())))[3][:n]
+        return len(set(orbits)) == 1
     nodes = list(G.nodes())
     node_to_int = {v: i for i, v in enumerate(nodes)}
 
@@ -44,7 +81,17 @@ def is_vertex_transitive(G: nx.Graph) -> bool:
 
 
 def is_edge_transitive(G: nx.Graph) -> bool:
-    """Check if G is edge-transitive using pynauty."""
+    """
+    Check if G is edge-transitive using pynauty.
+
+    For a multigraph every link counts as an edge (parallel links and
+    self-loops separately): G is edge-transitive iff the automorphism group
+    acts transitively on its links.
+    """
+    if not is_simple(G):
+        n = G.number_of_nodes()
+        orbits = pynauty.autgrp(_subdivision(G, list(G.nodes())))[3][n:]
+        return len(set(orbits)) <= 1
     # Convert to line graph - edges become vertices
     L = nx.line_graph(G)
 
@@ -127,8 +174,11 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
 
     Args:
         net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
-        G (nx.Graph): probed graph (its automorphisms drive the reduction).
-        full (bool): if True, MI over all node pairs; else only edges of G.
+        G (nx.Graph or nx.MultiGraph): probed graph (its automorphisms drive
+            the reduction; for a multigraph they must preserve the number of
+            links between every pair and the loops at every node).
+        full (bool): if True, MI over all node pairs; else every pair of
+            distinct adjacent nodes, once (see network.adjacent_pairs).
         optimize (str or cotengra optimizer): contraction path
             (default: get_path_optimizer()).
         dense_max_n (int): see entropy.mutual_information_structure.
@@ -143,7 +193,7 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
     # Automorphism generators and node orbits of the PROBED graph G.
     generators, node_orbits = _autgrp(G)
 
-    Gp = nx.complete_graph(N) if full else G
+    probed = adjacent_pairs(G, full=full)
 
     def canon(e):
         a, b = e
@@ -152,7 +202,7 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
     # Pair entropies: contract one representative RDM per pair-orbit and
     # broadcast. Each such RDM also yields both of its single-node entropies
     # (by tracing), which are broadcast over their node orbits.
-    edges_canon = [canon(e) for e in Gp.edges()]
+    edges_canon = [canon(e) for e in probed]
     orbit_rep = pair_orbit_reps(edges_canon, generators)
     ent1_rep = {}
     ent2_rep = {}
@@ -170,14 +220,14 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
     # Single-node entropies: every node orbit is normally covered above; a node
     # orbit touching no pair (isolated nodes only) falls back to its own RDM.
     ent1 = {}
-    for v in Gp.nodes():
+    for v in range(N):
         o = node_orbits[v]
         if o not in ent1_rep:
             ent1_rep[o] = entropy_from_rho(rho([o]))
         ent1[v] = ent1_rep[o]
 
     mi = dict()
-    for e in Gp.edges():
+    for e in probed:
         mi[e] = ent1[e[0]] + ent1[e[1]] - ent2[canon(e)]
     return mi
 

@@ -550,6 +550,8 @@ class SpinNetwork:
 
         Args:
             connectivty (list of tuple of int): List of edges representing the connectivity of the spin network.
+                Parallel links (repeated pairs) and self-loops (u, u) are allowed;
+                a self-loop occupies two legs of its node.
             spins (list of int or Rational): List of spins associated with each edge.
             holonomies (list of Holonomy): List of Holonomy objects associated with each edge.
         '''
@@ -562,12 +564,17 @@ class SpinNetwork:
         self.connectivty = [tuple(e) for e in connectivty]
         self.spins = list(spins)
         self.holonomies = list(holonomies)
-        self.G = nx.Graph(self.connectivty)
-        # Attach the data to the edges in INPUT order: nx.Graph(...).edges()
-        # iterates in its own order, which in general differs from it.
+        # self.G: an nx.Graph for a simple network (G[u][v]['spin'], as
+        # before), an nx.MultiGraph if there are parallel links or self-loops
+        # (then G[u][v][key]['spin'], keys 0, 1, ... in input order). Either
+        # way the link order of the network is the INPUT order (`_pairs`),
+        # never the graph's own iteration order.
+        canon = [tuple(sorted(e)) for e in self.connectivty]
+        simple = len(set(canon)) == len(canon) and all(u != v for u, v in canon)
+        self.G = nx.Graph() if simple else nx.MultiGraph()
+        self.G.add_nodes_from(sorted({x for e in self.connectivty for x in e}))
         for (u, v), spin, h in zip(self.connectivty, self.spins, self.holonomies):
-            self.G[u][v]['spin'] = spin
-            self.G[u][v]['h'] = h
+            self.G.add_edge(u, v, spin=spin, h=h)
         self._tensor_network = None
         self._tensor_network_contracted_symbolic = None
         self._state_quimb = None
@@ -594,10 +601,23 @@ class SpinNetwork:
         '''
         Draw the spin network using NetworkX.
         '''
+        import matplotlib.pyplot as plt
+
         pos = nx.spring_layout(self.G)
         nx.draw(self.G, pos, with_labels=True)
-        labels = nx.get_edge_attributes(self.G, 'spin')
-        nx.draw_networkx_edge_labels(self.G, pos, edge_labels=labels)
+        # one label per node pair, listing the spins of all its parallel links;
+        # self-loops are labelled next to their node
+        labels: dict = {}
+        for (u, v), spin in zip(self.connectivty, self.spins):
+            key = (min(u, v), max(u, v))
+            labels[key] = labels.get(key, []) + [str(spin)]
+        simple = nx.Graph(self.G)
+        simple.remove_edges_from(nx.selfloop_edges(simple))
+        nx.draw_networkx_edge_labels(
+            simple, pos, edge_labels={k: ",".join(l) for k, l in labels.items() if k[0] != k[1]})
+        for (v, _), l in ((k, l) for k, l in labels.items() if k[0] == k[1]):
+            plt.annotate("loop " + ",".join(l), pos[v], textcoords="offset points",
+                         xytext=(0, 12), ha="center", fontsize=8)
 
     def tensor_network(self) -> qtn.TensorNetwork:
         '''
