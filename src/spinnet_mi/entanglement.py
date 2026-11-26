@@ -35,6 +35,12 @@ negativity E_N = log2 || rho_AB^{T_A} ||_1 of the reduced state of A and B with
 the rest traced out. Pairwise concurrence misses most of the entanglement of
 these states, which is shared among many nodes; groups of neighbours are
 typically entangled even when every pair is separable.
+
+Entanglement between REGIONS: `region_structure(net, G, regions)` evaluates
+the log negativity (or the MI, or any function of the two-region density
+matrix) between every pair of regions of a partition-like list of node sets,
+plus the entropy of each region; `viz.draw_region_structure` draws the result
+as a graph of regions.
 """
 
 from typing import Callable
@@ -43,9 +49,9 @@ import networkx as nx
 import numpy as np
 import quimb.tensor as qtn
 
-from .entropy import _rho_fn
+from .entropy import _rho_fn, entropy_from_rho
 from .network import (adjacent_pairs, flat_network, get_path_optimizer, partial_trace,
-                      rho_from_state)
+                      reduce_rho, rho_from_state)
 from .rdms import orbit_map
 from .symmetry import _autgrp, pair_orbit_reps
 
@@ -398,3 +404,125 @@ def log_negativity_from_state(psi: qtn.Tensor, A: list[int], B: list[int]) -> fl
     '''
     keep, pos = _groups(A, B)
     return log_negativity_from_rho(rho_from_state(psi, keep), pos, n_sites=len(keep))
+
+
+def _mi_from_rho(rho: np.ndarray, pos_a: list[int], pos_b: list[int]) -> float:
+    n = len(pos_a) + len(pos_b)
+    return (entropy_from_rho(reduce_rho(rho, pos_a, n_sites=n))
+            + entropy_from_rho(reduce_rho(rho, pos_b, n_sites=n)) - entropy_from_rho(rho))
+
+
+def _negativity_quantity(rho: np.ndarray, pos_a: list[int], pos_b: list[int]) -> float:
+    return log_negativity_from_rho(rho, pos_a, n_sites=len(pos_a) + len(pos_b))
+
+
+_REGION_QUANTITIES = {"log_negativity": _negativity_quantity, "mi": _mi_from_rho}
+
+
+def _check_regions(regions, N: int) -> list[list[int]]:
+    regions = [sorted(set(R)) for R in regions]
+    seen = set()
+    for i, R in enumerate(regions):
+        if not R:
+            raise ValueError(f"region {i} is empty")
+        if not set(R) <= set(range(N)):
+            raise ValueError(f"region {i} has nodes outside 0..{N - 1}: {R}")
+        if seen & set(R):
+            raise ValueError(f"region {i} overlaps an earlier region: {sorted(seen & set(R))}")
+        seen |= set(R)
+    return regions
+
+
+def region_structure(net: qtn.TensorNetwork, G: nx.Graph, regions: list[list[int]],
+                     quantity="log_negativity", entropies: bool = True,
+                     max_sites: int = 12, optimize=None, dense_max_n: int = 27,
+                     ask_before_contract: bool = False, progbar: bool = False
+                     ) -> tuple[dict[tuple[int, int], float], dict[int, float]]:
+    '''
+    Correlations between REGIONS of the network: for every pair of regions
+    (R_i, R_j), i < j, a quantity of their joint reduced state (the rest of the
+    network traced out), and optionally the entanglement entropy S(R_i) of each
+    region with everything else.
+
+    Strategy as in the other *_structure functions (entropy._rho_fn): for
+    N <= dense_max_n the state is contracted once and every RDM traced from it;
+    above, each RDM of R_i u R_j is contracted directly from the network. The
+    RDM of R_i u R_j is a dense 2^n x 2^n matrix, n = |R_i| + |R_j|, so n is
+    capped by `max_sites` (12: 4096 x 4096, 256 MB).
+
+    Args:
+        net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
+        G (nx.Graph or nx.MultiGraph): the graph (gives N; nodes 0..N-1).
+        regions (list[list[int]]): disjoint, non-empty node sets; they need not
+            cover the graph (uncovered nodes are traced out).
+        quantity (str or callable): "log_negativity" (default; E_N(R_i : R_j)
+            in bits, see log_negativity_from_rho), "mi" (mutual information
+            I(R_i : R_j) in bits), or a function f(rho, pos_i, pos_j) -> float
+            of the unit-trace RDM of R_i u R_j (rows in sorted node order) and
+            the positions of R_i and R_j within it.
+        entropies (bool): also return S(R_i) in bits. Computed from the smaller
+            of R_i and its complement (the global state is pure).
+        max_sites (int): largest |R_i| + |R_j| (and largest
+            min(|R_i|, N - |R_i|) for entropies) allowed.
+        optimize (str or cotengra optimizer): contraction path (default:
+            get_path_optimizer()).
+        dense_max_n (int): contract the dense state once if N <= dense_max_n,
+            otherwise one network contraction per RDM.
+        ask_before_contract (bool): print the contraction cost and ask first.
+        progbar (bool): show a progress bar during the contraction.
+    Returns:
+        tuple: ({(i, j): value} for region indices i < j,
+                {i: S(R_i)} or {} if entropies=False).
+    '''
+    N = G.number_of_nodes()
+    regions = _check_regions(regions, N)
+    if callable(quantity):
+        f = quantity
+    elif quantity in _REGION_QUANTITIES:
+        f = _REGION_QUANTITIES[quantity]
+    else:
+        raise ValueError(f"unknown quantity {quantity!r}; use 'log_negativity', 'mi' "
+                         "or a callable f(rho, pos_i, pos_j)")
+    too_big = [(i, j) for i in range(len(regions)) for j in range(i + 1, len(regions))
+               if len(regions[i]) + len(regions[j]) > max_sites]
+    if too_big:
+        raise ValueError(f"regions {too_big[0]} have more than max_sites={max_sites} nodes "
+                         "together; use smaller regions or raise max_sites")
+    if entropies:
+        big = [i for i, R in enumerate(regions) if min(len(R), N - len(R)) > max_sites]
+        if big:
+            raise ValueError(f"region {big[0]} and its complement both exceed "
+                             f"max_sites={max_sites}; pass entropies=False")
+    rho = _rho_fn(net, N, dense_max_n, optimize,
+                  ask_before_contract=ask_before_contract, progbar=progbar)
+    values = {}
+    for i in range(len(regions)):
+        for j in range(i + 1, len(regions)):
+            keep = sorted(regions[i] + regions[j])
+            r = rho(keep)
+            r = r / np.trace(r).real
+            values[(i, j)] = float(f(r, [keep.index(a) for a in regions[i]],
+                                     [keep.index(b) for b in regions[j]]))
+    ent = {}
+    if entropies:
+        for i, R in enumerate(regions):
+            side = R if len(R) <= N - len(R) else [v for v in range(N) if v not in R]
+            ent[i] = entropy_from_rho(rho(side)) if side else 0.0
+    return values, ent
+
+
+def region_structure_from_graph(G: nx.Graph, regions: list[list[int]],
+                                quantity="log_negativity", entropies: bool = True,
+                                max_sites: int = 12, optimize=None, dense_max_n: int = 27,
+                                ask_before_contract: bool = False, progbar: bool = False,
+                                simplify: bool = False
+                                ) -> tuple[dict[tuple[int, int], float], dict[int, float]]:
+    '''
+    region_structure for the FLAT state (j=1/2, trivial holonomy) on G.
+    Convenience wrapper: builds the network and calls region_structure (same
+    arguments; `simplify` as in network.flat_network).
+    '''
+    net = flat_network(G, simplify=simplify)
+    return region_structure(net, G, regions, quantity=quantity, entropies=entropies,
+                            max_sites=max_sites, optimize=optimize, dense_max_n=dense_max_n,
+                            ask_before_contract=ask_before_contract, progbar=progbar)

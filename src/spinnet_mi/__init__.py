@@ -33,6 +33,7 @@ from .entanglement import (concurrence, concurrence_from_graph,
                            concurrence_from_rho, concurrence_structure,
                            concurrence_structure_symmetric, log_negativity,
                            log_negativity_from_rho, log_negativity_from_state,
+                           region_structure, region_structure_from_graph,
                            pair_structure)
 from .entropy import (entropy, entropy_from_rho, entropy_from_state,
                       mi_from_graph, mutual_info,
@@ -48,7 +49,8 @@ from .symmetry import (is_edge_transitive, is_vertex_transitive,
                        mi_from_graph_symmetric,
                        mutual_information_structure_symmetric, pair_orbit_reps)
 from .tensors import get_iota, singlet
-from .viz import (draw_mi_graph, draw_pair_structure, mi_to_json, pair_stats,
+from .viz import (draw_mi_graph, draw_pair_structure, draw_region_structure, mi_to_json,
+                  pair_stats,
                   pair_structure_to_json, stats_of_mi)
 
 __version__ = "0.1.0"
@@ -70,7 +72,8 @@ __all__ = [
     "concurrence_from_graph", "concurrence_from_graph_symmetric",
     "concurrence_from_rdms",
     "log_negativity", "log_negativity_from_rho", "log_negativity_from_state",
-    "draw_pair_structure", "pair_stats", "pair_structure_to_json",
+    "region_structure", "region_structure_from_graph",
+    "draw_pair_structure", "draw_region_structure", "pair_stats", "pair_structure_to_json",
     "draw_mi_graph", "stats_of_mi", "mi_to_json",
     "build_circuit", "projected_state", "circuit_state", "circuit_depth",
     "metrics", "indegrees", "min_width_order", "min_depth_order",

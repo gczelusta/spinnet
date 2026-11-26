@@ -65,6 +65,30 @@ sm.log_negativity_from_rho(rho, positions)  # any density matrix of qubits
 For a pure state of $A\cup B$ (e.g. $B$ = rest of the graph) $E_N$ equals the
 Renyi-1/2 entropy of $A$.
 
+### Entanglement between regions
+
+Split the network into regions (disjoint node sets; they need not cover the
+graph) and evaluate $E_N$ — or the MI, or any function of the joint density
+matrix — between every pair of regions, together with the entropy of each
+region with the rest:
+
+```python
+G = nx.circulant_graph(16, [1, 7])                      # W(8,2)
+regions = [[0, 1, 8, 9], [2, 3, 10, 11], [4, 5, 12, 13], [6, 7, 14, 15]]
+en, S = sm.region_structure_from_graph(G, regions)      # {(i, j): E_N}, {i: S(R_i)}
+mi, _ = sm.region_structure_from_graph(G, regions, quantity="mi", entropies=False)
+# neighbouring regions: E_N = 0.810, I = 1.877; opposite: E_N = 0.0002, I = 0.618
+
+sm.draw_region_structure(G, regions, en, S, pos=pos)    # discs ~ S(R), lines ~ E_N
+```
+
+The strategy follows the other structure functions (one dense contraction
+below `dense_max_n`, otherwise one network contraction per pair of regions).
+Each joint density matrix has $2^{|R_i|+|R_j|}$ rows, so
+$|R_i|+|R_j|\le$ `max_sites` (default 12). Give `draw_region_structure` a
+layout `pos` that follows the geometry of the graph: each region is drawn at
+the mean position of its nodes.
+
 Symmetry predicates (via `nauty`):
 
 ```python

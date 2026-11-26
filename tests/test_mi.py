@@ -868,6 +868,71 @@ def test_pair_structure_to_json():
         assert all(r["weight"] == mi[(r["source"], r["target"])] for r in rec)
 
 
+def test_region_structure():
+    G = nx.circulant_graph(16, [1, 7])                      # W(8,2), twins i, i+8
+    net = sm.flat_network(G)
+    psi = sm.contract_state(net)
+    regs = [[0, 1, 8, 9], [2, 3, 10, 11], [4, 5, 12, 13], [6, 7, 14, 15]]
+    en, S = sm.region_structure(net, G, regs)
+    assert set(en) == {(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)}
+    for (i, j), v in en.items():
+        assert abs(v - sm.log_negativity_from_state(psi, regs[i], regs[j])) < 1e-10
+    for i, R in enumerate(regs):
+        assert abs(S[i] - sm.entropy_from_state(psi, R)) < 1e-10
+    # rotation symmetry: neighbouring regions equal, opposite regions equal
+    assert abs(en[(0, 1)] - en[(2, 3)]) < 1e-10 and en[(0, 1)] > 100 * en[(0, 2)]
+    # network path and the graph wrapper agree with the dense path
+    en0, S0 = sm.region_structure(net, G, regs, dense_max_n=0)
+    en1, S1 = sm.region_structure_from_graph(G, regs)
+    for k in en:
+        assert abs(en[k] - en0[k]) < 1e-10 and abs(en[k] - en1[k]) < 1e-10
+    for k in S:
+        assert abs(S[k] - S0[k]) < 1e-10 and abs(S[k] - S1[k]) < 1e-10
+    # MI between regions == mutual_info; a callable quantity; regions need not cover G
+    mi, _ = sm.region_structure(net, G, regs[:2], quantity="mi", entropies=False)
+    assert abs(mi[(0, 1)] - sm.mutual_info(net, regs[0], regs[1])) < 1e-10
+    tr, ent = sm.region_structure(net, G, regs[:3], entropies=False,
+                                  quantity=lambda rho, pa, pb: len(pa) + 10 * len(pb))
+    assert tr == {(0, 1): 44, (0, 2): 44, (1, 2): 44} and ent == {}
+    # K5: one node vs two others; a region larger than half the graph has its
+    # entropy computed from the complement
+    K = nx.complete_graph(5)
+    psi5 = sm.contract_state(sm.flat_network(K))
+    en5, S5 = sm.region_structure_from_graph(K, [[0], [1, 2]])
+    assert abs(en5[(0, 1)] - 0.391444606807) < 1e-9
+    _, S5 = sm.region_structure_from_graph(K, [[4], [1, 2, 3]])
+    assert abs(S5[1] - sm.entropy_from_state(psi5, [1, 2, 3])) < 1e-10
+    assert abs(S5[1] - sm.entropy_from_state(psi5, [0, 4])) < 1e-10
+    for bad in ([[0, 1], [1, 2]], [[0], []], [[0], [99]]):
+        try:
+            sm.region_structure(net, G, bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"expected ValueError for {bad}")
+    for kw in ({"max_sites": 6}, {"quantity": "concurrence"}):
+        try:
+            sm.region_structure(net, G, regs, **kw)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"expected ValueError for {kw}")
+
+
+def test_draw_region_structure():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    G = nx.circulant_graph(16, [1, 7])
+    regs = [[0, 1, 8, 9], [2, 3, 10, 11], [4, 5, 12, 13], [6, 7, 14, 15]]
+    en, S = sm.region_structure_from_graph(G, regs)
+    ax = sm.draw_region_structure(G, regs, en, S, pos=nx.circular_layout(G))
+    assert ax is not None
+    sm.draw_region_structure(G, regs[:2], {(0, 1): en[(0, 1)]}, show_graph=False,
+                             edge_labels=False)
+    plt.close("all")
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items())
              if name.startswith("test_") and callable(fn)]

@@ -42,6 +42,68 @@ def draw_pair_structure(G: nx.Graph, values: dict[tuple[int, int], float],
         nx.draw(H, with_labels=True, width=widths)
 
 
+def draw_region_structure(G: nx.Graph, regions: list[list[int]],
+                          values: dict[tuple[int, int], float],
+                          entropies: dict[int, float] = None, pos=None,
+                          scale: float = 10, node_scale: float = 1000,
+                          show_graph: bool = True, edge_labels: bool = True,
+                          cmap: str = "tab10", ax=None):
+    '''
+    Draw correlations between regions (entanglement.region_structure): one
+    disc per region, placed at the mean position of its nodes, with line widths
+    proportional to the region-pair values and disc areas proportional to the
+    region entropies; optionally over the graph with nodes coloured by region.
+
+    Args:
+        G (nx.Graph or nx.MultiGraph): the graph.
+        regions (list[list[int]]): node sets, as passed to region_structure.
+        values (dict[tuple[int, int], float]): {(i, j): value} for region indices.
+        entropies (dict[int, float]): {i: S(R_i)}; equal disc sizes if None.
+        pos (dict): node -> position. The default (spring layout, seed 0) may
+            put a region's nodes far apart; a layout that follows the geometry
+            of the graph gives meaningful region positions.
+        scale (float): line width per unit of value.
+        node_scale (float): disc area per bit of entropy.
+        show_graph (bool): draw the graph underneath, nodes coloured by region
+            (nodes in no region grey).
+        edge_labels (bool): write the values on the lines.
+        cmap (str): matplotlib colormap for the regions.
+        ax (matplotlib.axes.Axes): axes to draw on (default: current axes).
+    Returns:
+        matplotlib.axes.Axes: the axes.
+    '''
+    import matplotlib.pyplot as plt
+
+    if ax is None:
+        ax = plt.gca()
+    if pos is None:
+        pos = nx.spring_layout(G, seed=0)
+    colours = plt.get_cmap(cmap)
+    region_of = {v: i for i, R in enumerate(regions) for v in R}
+    if show_graph:
+        H = nx.Graph(G)
+        H.remove_edges_from(list(nx.selfloop_edges(H)))
+        nx.draw_networkx(H, pos, ax=ax, node_size=120, font_size=7, edge_color="0.8",
+                         node_color=[colours(region_of[v] % colours.N) if v in region_of
+                                     else "0.85" for v in H])
+    centre = {i: np.mean([pos[v] for v in R], axis=0) for i, R in enumerate(regions)}
+    Q = nx.Graph()
+    Q.add_nodes_from(range(len(regions)))
+    Q.add_edges_from(values)
+    sizes = ([node_scale * entropies[i] for i in Q] if entropies is not None
+             else [0.5 * node_scale] * len(regions))
+    nx.draw_networkx_edges(Q, centre, ax=ax, width=[scale * values[e] for e in Q.edges()],
+                           alpha=0.7)
+    nx.draw_networkx_nodes(Q, centre, ax=ax, node_size=sizes, alpha=0.6,
+                           node_color=[colours(i % colours.N) for i in Q])
+    nx.draw_networkx_labels(Q, centre, ax=ax, labels={i: f"R{i}" for i in Q})
+    if edge_labels:
+        nx.draw_networkx_edge_labels(Q, centre, ax=ax, font_size=8,
+                                     edge_labels={e: f"{values[e]:.3f}" for e in Q.edges()})
+    ax.set_axis_off()
+    return ax
+
+
 def draw_mi_graph(G: nx.Graph, mis: dict[tuple[int, int], float], scale: float = 20,
                   full: bool = False, pos=None) -> None:
     '''
