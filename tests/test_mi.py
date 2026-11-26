@@ -691,6 +691,183 @@ def test_circuit_multigraph_and_loops():
         raise AssertionError("expected ValueError for a self-loop")
 
 
+# ---------------------------------------------------------------------------
+# Concurrence (spinnet_mi.entanglement)
+# ---------------------------------------------------------------------------
+def _concurrence_reference(rho):
+    """Independent textbook formula: eigenvalues of rho rho~ (non-Hermitian)."""
+    rho = rho / np.trace(rho)
+    yy = np.kron(np.array([[0, -1j], [1j, 0]]), np.array([[0, -1j], [1j, 0]]))
+    r = rho @ yy @ rho.conj() @ yy
+    lam = np.sqrt(np.clip(np.sort(np.linalg.eigvals(r).real)[::-1], 0, None))
+    return max(0.0, lam[0] - lam[1] - lam[2] - lam[3])
+
+
+def _random_u2(rng):
+    q, r = np.linalg.qr(rng.normal(size=(2, 2)) + 1j * rng.normal(size=(2, 2)))
+    return q * (np.diag(r) / abs(np.diag(r)))
+
+
+def test_concurrence_from_rho_known_states():
+    bell = np.array([0, 1, -1, 0]) / np.sqrt(2)
+    assert abs(sm.concurrence_from_rho(np.outer(bell, bell)) - 1) < 1e-12
+    assert sm.concurrence_from_rho(np.diag([0.5, 0, 0, 0.5])) < 1e-12     # classical
+    assert sm.concurrence_from_rho(np.eye(4) / 4) < 1e-12                 # product
+    for p in (0.2, 1 / 3, 0.5, 0.9):                                       # Werner states
+        rho = p * np.outer(bell, bell) + (1 - p) * np.eye(4) / 4
+        assert abs(sm.concurrence_from_rho(rho) - max(0, (3 * p - 1) / 2)) < 1e-12
+        assert abs(sm.concurrence_from_rho(7.3 * rho) - max(0, (3 * p - 1) / 2)) < 1e-12
+    try:
+        sm.concurrence_from_rho(np.eye(2) / 2)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("expected ValueError for a non-4x4 matrix")
+    rng = np.random.default_rng(1)
+    for _ in range(20):
+        a = rng.normal(size=(4, 4)) + 1j * rng.normal(size=(4, 4))
+        rho = a @ a.conj().T
+        c = sm.concurrence_from_rho(rho)
+        assert abs(c - _concurrence_reference(rho)) < 1e-10
+        u = np.kron(_random_u2(rng), _random_u2(rng))                    # local unitary
+        assert abs(sm.concurrence_from_rho(u @ rho @ u.conj().T) - c) < 1e-10
+
+
+def test_concurrence_known_graphs():
+    assert max(sm.concurrence_from_graph(nx.complete_graph(5), full=True).values()) < 1e-12
+    g70 = nx.Graph([(0, 3), (0, 4), (0, 5), (0, 6), (1, 3), (1, 4), (1, 5), (1, 6),
+                    (2, 3), (2, 4), (2, 5), (2, 6), (3, 5), (4, 6)])       # graph (7,0)
+    assert abs(max(sm.concurrence_from_graph(g70).values()) - 1 / 7) < 1e-12
+    assert abs(sm.concurrence_from_graph(_multigraph([(0, 1)] * 4))[(0, 1)] - 1) < 1e-12
+    triple = _multigraph([(0, 1)] * 3 + [(0, 2), (1, 3)] + _k5_minus_edge(2))
+    assert abs(sm.concurrence_from_graph(triple)[(0, 1)] - 1) < 1e-12
+    w62 = nx.circulant_graph(12, [1, 5])                    # twins i, i+6: entangled
+    c = sm.concurrence_from_graph_symmetric(w62, full=True)
+    assert abs(c[(0, 6)] - 0.0270) < 5e-4
+    assert max(v for (a, b), v in c.items() if (b - a) % 12 != 6) < 1e-12
+    net = sm.flat_network(g70)
+    pair = max(sm.concurrence_from_graph(g70).items(), key=lambda kv: kv[1])[0]
+    assert abs(sm.concurrence(net, *pair) - 1 / 7) < 1e-12
+
+
+def test_concurrence_pipelines_agree():
+    graphs = [nx.complete_graph(5), nx.circulant_graph(12, [1, 5]),
+              _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1)),
+              _multigraph([(0, 1)] * 3 + [(0, 2), (1, 3)] + _k5_minus_edge(2))]
+    for G in graphs:
+        net = sm.flat_network(G)
+        for full in (False, True):
+            plain = sm.concurrence_structure(net, G, full=full)
+            sym = sm.concurrence_structure_symmetric(net, G, full=full)
+            netpath = sm.concurrence_structure(net, G, full=full, dense_max_n=0)
+            assert list(plain) == list(sm.mutual_information_structure(net, G, full=full))
+            assert list(sym) == list(plain)
+            rd = sm.rdm_structure(net, G, full=full)
+            rd_sym = sm.rdm_structure(net, G, full=full, symmetric=True)
+            from_rd = sm.concurrence_from_rdms(rd)
+            from_rd_sym = sm.concurrence_from_rdms(rd_sym, G=G, full=full)
+            for k, v in plain.items():
+                kc = tuple(sorted(k))
+                assert abs(v - sym[k]) < 1e-10, (k, v, sym[k])
+                assert abs(v - netpath[k]) < 1e-10, (k, v, netpath[k])
+                assert abs(v - from_rd[kc]) < 1e-10
+                assert abs(v - from_rd_sym[kc]) < 1e-10
+
+
+def test_log_negativity_known_states():
+    bell = np.array([0, 1, -1, 0]) / np.sqrt(2)
+    assert abs(sm.log_negativity_from_rho(np.outer(bell, bell), [0]) - 1) < 1e-12
+    assert abs(sm.log_negativity_from_rho(np.outer(bell, bell), [1]) - 1) < 1e-12
+    assert sm.log_negativity_from_rho(np.eye(4) / 4, [0]) < 1e-12
+    rng = np.random.default_rng(2)
+    for _ in range(10):
+        # two qubits: E_N > 0 exactly when the concurrence is > 0
+        a = rng.normal(size=(4, 4)) + 1j * rng.normal(size=(4, 4))
+        w = rng.uniform(0, 1)
+        rho = w * a @ a.conj().T / np.trace(a @ a.conj().T).real + (1 - w) * np.eye(4) / 4
+        assert (sm.log_negativity_from_rho(rho, [0]) > 1e-10) == (sm.concurrence_from_rho(rho) > 1e-10)
+        # pure state of 1 + 2 qubits: E_N = Renyi-1/2 entropy of the single qubit
+        v = rng.normal(size=8) + 1j * rng.normal(size=8)
+        v /= np.linalg.norm(v)
+        p = np.linalg.eigvalsh(v.reshape(2, 4) @ v.reshape(2, 4).conj().T)
+        renyi_half = 2 * np.log2(np.sqrt(np.clip(p, 0, None)).sum())
+        assert abs(sm.log_negativity_from_rho(np.outer(v, v.conj()), [0]) - renyi_half) < 1e-10
+        assert abs(sm.log_negativity_from_rho(np.outer(v, v.conj()), [1, 2]) - renyi_half) < 1e-10
+    for bad in (([0], [0]), ([], [1])):
+        try:
+            sm.log_negativity(sm.flat_network(nx.complete_graph(5)), *bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("expected ValueError")
+
+
+def test_log_negativity_on_graphs():
+    G = nx.complete_graph(5)
+    net = sm.flat_network(G)
+    psi = sm.contract_state(net)
+    # a node is not entangled with any single neighbour, but with two of them
+    assert sm.log_negativity(net, [0], [1]) < 1e-12
+    assert abs(sm.log_negativity(net, [0], [1, 2]) - 0.391444606807) < 1e-9
+    # in K5 the four neighbours are the rest: pure state, E_N = Renyi-1/2 = 1 bit
+    assert abs(sm.log_negativity(net, [0], [1, 2, 3, 4]) - 1) < 1e-10
+    for H in (G, nx.circulant_graph(12, [1, 5]),
+              _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))):
+        nt = sm.flat_network(H)
+        ps = sm.contract_state(nt)
+        groups = [([0], [1]), ([0], [1, 2]), ([0, 1], [2, 3]), ([1], [0, 2, 3])]
+        for A, B in groups:
+            e1 = sm.log_negativity(nt, A, B)
+            e2 = sm.log_negativity_from_state(ps, A, B)
+            e3 = sm.log_negativity(nt, B, A)                    # symmetric in A, B
+            assert abs(e1 - e2) < 1e-10 and abs(e1 - e3) < 1e-10, (A, B, e1, e2, e3)
+        # pairs: E_N > 0 exactly where the concurrence is > 0
+        conc = sm.concurrence_from_graph(H, full=True)
+        for (a, b), c in conc.items():
+            assert (sm.log_negativity_from_state(ps, [a], [b]) > 1e-10) == (c > 1e-10)
+    # a node with a self-loop is pure: no entanglement with anything
+    L = _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))
+    assert sm.log_negativity(sm.flat_network(L), [0], [1, 2, 3, 4, 5]) < 1e-12
+
+
+def test_draw_pair_structure():
+    import warnings
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    G = nx.complete_graph(5)
+    mi = sm.mi_from_graph(G)
+    sm.draw_pair_structure(G, mi, scale=20)
+    sm.draw_pair_structure(G, sm.concurrence_from_graph(G, full=True), full=True,
+                           pos=nx.circular_layout(G))
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        sm.draw_mi_graph(G, mi)                         # deprecated aliases still work
+        assert sm.stats_of_mi(mi) == sm.pair_stats(mi)
+    assert sum(issubclass(x.category, DeprecationWarning) for x in w) == 2
+    plt.close("all")
+
+
+def test_pair_structure_to_json():
+    import json
+    import tempfile
+    import warnings
+    G = nx.complete_graph(5)
+    mi = sm.mi_from_graph(G)
+    with tempfile.TemporaryDirectory() as d:
+        path = sm.pair_structure_to_json(sm.concurrence_from_graph(G, full=True), 5, 3,
+                                         full=True, folder=d, quantity="concurrence")
+        assert path == f"{d}/concurrence_full_graph_N5_index3.json"
+        assert len(json.load(open(path))) == 10
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            sm.mi_to_json(mi, N=5, gi=0, folder=d)      # old name, old filename
+        rec = json.load(open(f"{d}/mi_graph_N5_index0.json"))
+        assert [(r["source"], r["target"]) for r in rec] == list(mi)
+        assert all(r["weight"] == mi[(r["source"], r["target"])] for r in rec)
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items())
              if name.startswith("test_") and callable(fn)]

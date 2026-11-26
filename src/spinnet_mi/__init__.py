@@ -7,7 +7,8 @@ qubit (2-dimensional intertwiner space); the package computes the gauge-
 invariant intertwiner MI between nodes, exactly, by tensor-network contraction,
 with an optional automorphism-orbit reduction that computes one reduced density
 matrix per orbit. Graphs may be simple (nx.Graph) or multigraphs
-(nx.MultiGraph) with parallel links and self-loops.
+(nx.MultiGraph) with parallel links and self-loops. The concurrence of node pairs
+(entanglement of two intertwiner qubits) has the same API (spinnet_mi.entanglement).
 
 Quick start:
 
@@ -27,6 +28,12 @@ compiles the same states into quantum circuits; its gate blocks
 from .circuits import (build_circuit, circuit_depth, circuit_state,
                        indegrees, metrics, min_depth_order, min_width_order,
                        pareto_order, projected_state)
+from .entanglement import (concurrence, concurrence_from_graph,
+                           concurrence_from_graph_symmetric, concurrence_from_rdms,
+                           concurrence_from_rho, concurrence_structure,
+                           concurrence_structure_symmetric, log_negativity,
+                           log_negativity_from_rho, log_negativity_from_state,
+                           pair_structure)
 from .entropy import (entropy, entropy_from_rho, entropy_from_state,
                       mi_from_graph, mutual_info,
                       mutual_information_structure)
@@ -41,7 +48,8 @@ from .symmetry import (is_edge_transitive, is_vertex_transitive,
                        mi_from_graph_symmetric,
                        mutual_information_structure_symmetric, pair_orbit_reps)
 from .tensors import get_iota, singlet
-from .viz import draw_mi_graph, mi_to_json, stats_of_mi
+from .viz import (draw_mi_graph, draw_pair_structure, mi_to_json, pair_stats,
+                  pair_structure_to_json, stats_of_mi)
 
 __version__ = "0.1.0"
 
@@ -57,6 +65,12 @@ __all__ = [
     "orbit_map", "expect", "save_rdms", "load_rdms",
     "is_vertex_transitive", "is_edge_transitive", "pair_orbit_reps",
     "mutual_information_structure_symmetric", "mi_from_graph_symmetric",
+    "concurrence_from_rho", "concurrence", "pair_structure",
+    "concurrence_structure", "concurrence_structure_symmetric",
+    "concurrence_from_graph", "concurrence_from_graph_symmetric",
+    "concurrence_from_rdms",
+    "log_negativity", "log_negativity_from_rho", "log_negativity_from_state",
+    "draw_pair_structure", "pair_stats", "pair_structure_to_json",
     "draw_mi_graph", "stats_of_mi", "mi_to_json",
     "build_circuit", "projected_state", "circuit_state", "circuit_depth",
     "metrics", "indegrees", "min_width_order", "min_depth_order",

@@ -83,6 +83,10 @@ mi_sym   = sm.mi_from_graph_symmetric(G)    # same values, orbit-reduced
 mi_full  = sm.mi_from_graph(G, full=True)   # all node pairs
 
 sm.is_vertex_transitive(G), sm.is_edge_transitive(G)   # (True, True)
+
+conc = sm.concurrence_from_graph(G)         # entanglement of node pairs (Wootters
+                                            # concurrence), same API as the MI functions
+en = sm.log_negativity(sm.flat_network(G), [0], [1, 2])   # entanglement between groups
 ```
 
 Lower-level control (custom link states, standalone entropies):

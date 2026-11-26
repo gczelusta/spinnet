@@ -26,6 +26,45 @@ $O(\#\text{orbits})$ contractions instead of one per node and edge:
 mi_sym = sm.mi_from_graph_symmetric(G)      # same numbers, far fewer RDMs
 ```
 
+## Entanglement: concurrence of node pairs
+
+MI measures total correlation. Whether two nodes are *entangled* is decided by
+the concurrence of their two-qubit state (Wootters): $C=0$ if and only if the
+state is separable, $C=1$ for a Bell pair. The concurrence functions mirror the
+MI functions -- same options, same pairs and keys, symmetry reduction and
+stored RDMs:
+
+```python
+c = sm.concurrence_from_graph(G)                     # adjacent pairs; K5: all 0
+c_full = sm.concurrence_from_graph(G, full=True)     # all node pairs
+c_sym = sm.concurrence_from_graph_symmetric(G)       # one RDM per pair orbit
+sm.concurrence(net, 0, 1)                            # one pair, from a network
+sm.concurrence_from_rdms(rdms, G=G)                  # from stored RDMs
+sm.concurrence_from_rho(rho_ab)                      # any 4x4 density matrix
+```
+
+`sm.pair_structure(net, G, quantity)` evaluates any other function of the
+two-node density matrix over the same pairs (with `symmetric=True` the function
+must be invariant under local unitaries).
+
+Pairs of single nodes are rarely entangled: a pair RDM is usually close to
+maximally mixed (purity at most 1/3 already implies separability), and
+entanglement is monogamous. Entanglement between **groups** of nodes is
+measured by the logarithmic negativity
+$E_N(A{:}B)=\log_2\lVert\rho_{AB}^{T_A}\rVert_1$ of the reduced state of
+$A\cup B$ (in bits; $E_N>0$ certifies entanglement, $E_N=0$ is conclusive
+only for two qubits or a qubit and a qutrit):
+
+```python
+sm.log_negativity(net, [0], [1, 2])         # node 0 vs. two neighbours; K5: 0.391
+psi = sm.contract_state(net)                # many groups of one small state:
+sm.log_negativity_from_state(psi, [0], [1, 2])
+sm.log_negativity_from_rho(rho, positions)  # any density matrix of qubits
+```
+
+For a pure state of $A\cup B$ (e.g. $B$ = rest of the graph) $E_N$ equals the
+Renyi-1/2 entropy of $A$.
+
 Symmetry predicates (via `nauty`):
 
 ```python
@@ -83,9 +122,10 @@ Both `mi_from_graph*` and `mutual_information_structure*` accept:
 
 ```python
 mi = sm.mi_from_graph(G)
-sm.draw_mi_graph(G, mi, scale=20)           # edge width ∝ MI
-print(sm.stats_of_mi(mi))                   # 'Mean: ... std: ...'
-sm.mi_to_json(mi, N=5, gi=0)                # ./mi_graph_N5_index0.json
+sm.draw_pair_structure(G, mi, scale=20)     # edge width ∝ MI
+sm.draw_pair_structure(G, sm.concurrence_from_graph(G))   # or any pair quantity
+print(sm.pair_stats(mi))                    # 'Mean: ... std: ...'
+sm.pair_structure_to_json(mi, N=5, gi=0, quantity="mi")   # ./mi_graph_N5_index0.json
 ```
 
 ## Saving the density matrices for later
