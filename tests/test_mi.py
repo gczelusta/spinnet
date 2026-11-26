@@ -1066,6 +1066,80 @@ def test_dihedral_correlation_matches_direct_computation():
             assert max(x["shape_shape"]) < 1e-12 and x["volume_volume"] < 1e-12
 
 
+def _tiles_state():
+    """3x3 bound-entangled state from the Tiles UPB: PPT, detected by realignment."""
+    e = np.eye(3)
+    vec = lambda a, b: np.kron(a, b) / np.linalg.norm(np.kron(a, b))
+    V = [vec(e[0], e[0] - e[1]), vec(e[0] - e[1], e[2]), vec(e[2], e[1] - e[2]),
+         vec(e[1] - e[2], e[0]), vec(e.sum(0), e.sum(0))]
+    return (np.eye(9) - sum(np.outer(v, v) for v in V)) / 4
+
+
+def test_concurrence_lower_bound_known_states():
+    bell = np.array([0, 1, -1, 0]) / np.sqrt(2)
+    p = sm.concurrence_lower_bound_from_rho(np.outer(bell, bell), [0], return_parts=True)
+    assert abs(p["bound"] - 1) < 1e-12 and abs(p["ppt_norm"] - 2) < 1e-12
+    assert abs(p["realignment_norm"] - 2) < 1e-12
+    assert sm.concurrence_lower_bound_from_rho(np.eye(4) / 4, [1]) == 0.0
+    rng = np.random.default_rng(4)
+    for _ in range(50):
+        A = rng.normal(size=(4, rng.integers(1, 5))) + 1j * rng.normal(size=(4, 1))
+        rho = A @ A.conj().T
+        b = sm.concurrence_lower_bound_from_rho(rho, [0])
+        assert b <= sm.concurrence_from_rho(rho) + 1e-12            # a lower bound
+        # pure 1 + 2 qubits: bound <= exact I-concurrence
+        v = rng.normal(size=8) + 1j * rng.normal(size=8)
+        r8 = np.outer(v, v.conj())
+        exact = sm.i_concurrence_from_rho(sm.reduce_rho(r8 / np.trace(r8).real, [0], n_sites=3))
+        assert sm.concurrence_lower_bound_from_rho(r8, [0]) <= exact + 1e-12
+        # positions reorder the qubits: A = {1} of 3 qubits equals dims on a permuted state
+        t = (r8 / np.trace(r8).real).reshape((2,) * 6).transpose(1, 0, 2, 4, 3, 5).reshape(8, 8)
+        assert abs(sm.concurrence_lower_bound_from_rho(r8, [1])
+                   - sm.concurrence_lower_bound_from_rho(t, dims=(2, 4))) < 1e-12
+    tiles = sm.concurrence_lower_bound_from_rho(_tiles_state(), dims=(3, 3), return_parts=True)
+    assert abs(tiles["ppt_norm"] - 1) < 1e-12                       # PPT: invisible to E_N
+    assert tiles["realignment_norm"] > 1.08 and tiles["bound"] > 0.05
+    for bad in (dict(positions=[]), dict(positions=[0, 1]), dict()):
+        try:
+            sm.concurrence_lower_bound_from_rho(np.eye(4) / 4, **bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"expected ValueError for {bad}")
+
+
+def test_i_concurrence_and_region_bound_on_graphs():
+    G = nx.complete_graph(5)
+    net = sm.flat_network(G)
+    psi = sm.contract_state(net)
+    assert abs(sm.i_concurrence(net, [0]) - 1) < 1e-12               # S(v) = 1 bit
+    for A in ([0], [0, 1], [1, 3]):
+        c = sm.i_concurrence(net, A)
+        assert abs(c - sm.i_concurrence_from_state(psi, A)) < 1e-12
+        rho = sm.rho_from_state(psi, A)
+        purity = np.real(np.trace(rho @ rho)) / np.real(np.trace(rho)) ** 2
+        assert abs(c - np.sqrt(2 * (1 - purity))) < 1e-12
+        comp = [v for v in range(5) if v not in A]                      # same from either side
+        assert abs(c - sm.i_concurrence_from_state(psi, comp)) < 1e-12
+    W = nx.circulant_graph(12, [1, 5])
+    regs = [[0, 6], [1, 7], [3, 9]]
+    b, _ = sm.region_structure_from_graph(W, regs, quantity="concurrence_bound", entropies=False)
+    b0, _ = sm.region_structure_from_graph(W, regs, quantity="concurrence_bound", entropies=False,
+                                           dense_max_n=0)
+    psiW = sm.contract_state(sm.flat_network(W))
+    for (i, j), v in b.items():
+        keep = sorted(regs[i] + regs[j])
+        direct = sm.concurrence_lower_bound_from_rho(sm.rho_from_state(psiW, keep),
+                                                     [keep.index(x) for x in regs[i]])
+        assert abs(v - direct) < 1e-12 and abs(v - b0[(i, j)]) < 1e-10
+    # E_N > 0 means ||rho^T_A|| > 1, so the bound must then be positive too
+    en, _ = sm.region_structure_from_graph(W, regs, entropies=False)
+    assert any(x > 1e-10 for x in en.values())
+    for k in b:
+        if en[k] > 1e-10:
+            assert b[k] > 1e-10
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items())
              if name.startswith("test_") and callable(fn)]

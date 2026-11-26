@@ -36,6 +36,13 @@ the rest traced out. Pairwise concurrence misses most of the entanglement of
 these states, which is shared among many nodes; groups of neighbours are
 typically entangled even when every pair is separable.
 
+Concurrence beyond two qubits: for mixed states of larger subsystems the
+concurrence (a convex roof) has no closed form. `concurrence_lower_bound_from_rho`
+gives the computable lower bound of Chen, Albeverio and Fei from the partial
+transpose and the realignment of rho_AB (the latter also detects some states
+with a positive partial transpose), and `i_concurrence*` the exact value for a
+pure bipartition (a node set against the rest of the network).
+
 Entanglement between REGIONS: `region_structure(net, G, regions)` evaluates
 the log negativity (or the MI, or any function of the two-region density
 matrix) between every pair of regions of a partition-like list of node sets,
@@ -410,6 +417,128 @@ def log_negativity_from_state(psi: qtn.Tensor, A: list[int], B: list[int]) -> fl
     return log_negativity_from_rho(rho_from_state(psi, keep), pos, n_sites=len(keep))
 
 
+# --------------------------------------------------------------------------
+# concurrence of two subsystems
+# --------------------------------------------------------------------------
+def _bipartite(rho, positions, n_sites, dims):
+    """rho as a (dA, dB, dA, dB) array with A = qubits at `positions` (or dims=(dA, dB))."""
+    rho = np.asarray(rho)
+    rho = rho / np.trace(rho).real
+    if dims is not None:
+        dA, dB = dims
+        if rho.shape != (dA * dB, dA * dB):
+            raise ValueError(f"rho has shape {rho.shape}, expected {(dA * dB,) * 2}")
+        return rho.reshape(dA, dB, dA, dB)
+    if positions is None:
+        raise ValueError("give the qubit positions of subsystem A, or dims=(dA, dB)")
+    if n_sites is None:
+        n_sites = int(round(np.log2(rho.shape[0])))
+    if rho.shape != (2 ** n_sites, 2 ** n_sites):
+        raise ValueError(f"expected a {2 ** n_sites}x{2 ** n_sites} matrix, got {rho.shape}")
+    A = sorted(set(positions))
+    if not A or len(A) == n_sites or not set(A) <= set(range(n_sites)):
+        raise ValueError(f"positions must be a proper non-empty subset of 0..{n_sites - 1}")
+    B = [i for i in range(n_sites) if i not in A]
+    t = rho.reshape((2,) * (2 * n_sites))
+    order = A + B
+    t = t.transpose(order + [n_sites + i for i in order])
+    return t.reshape(2 ** len(A), 2 ** len(B), 2 ** len(A), 2 ** len(B))
+
+
+def concurrence_lower_bound_from_rho(rho: np.ndarray, positions: list[int] = None,
+                                     n_sites: int = None, dims: tuple[int, int] = None,
+                                     return_parts: bool = False):
+    '''
+    Lower bound on the concurrence of a bipartite state rho_AB of any
+    dimensions (Chen, Albeverio, Fei, Phys. Rev. Lett. 95, 040504 (2005)):
+
+        C(rho) >= sqrt(2 / (m (m - 1))) * (max(||rho^{T_A}||_1, ||R(rho)||_1) - 1),
+
+    m = min(dim A, dim B), with the concurrence normalised as
+    C(psi) = sqrt(2 (1 - Tr rho_A^2)) for pure states (1 for a two-qubit Bell
+    pair, where the bound is tight). The first norm is the partial-transpose
+    (PPT / negativity) test; the second is the realignment (computable cross
+    norm) test, R_{(i k),(j l)} = rho_{(i j),(k l)}, which also detects some
+    entangled states with a positive partial transpose. A positive bound proves
+    entanglement; a zero bound proves nothing.
+
+    For mixed states beyond two qubits the concurrence itself (a convex roof)
+    has no closed form; for two qubits use concurrence_from_rho (exact), for a
+    pure bipartition i_concurrence_from_state.
+
+    Args:
+        rho (np.ndarray): density matrix (normalised here).
+        positions (list[int]): qubit positions (in rho's own order) of
+            subsystem A; B is the rest. For a state of qubits ordered as in
+            partial_trace / rho_from_state.
+        n_sites (int): number of qubits; inferred if None.
+        dims (tuple[int, int]): instead of positions, rho is already ordered
+            as A (x) B with these dimensions (any d, not only qubits).
+        return_parts (bool): also return the two norms.
+    Returns:
+        float, or dict {"bound", "ppt_norm", "realignment_norm"}.
+    '''
+    t = _bipartite(rho, positions, n_sites, dims)
+    dA, dB = t.shape[0], t.shape[1]
+    pt = t.transpose(2, 1, 0, 3).reshape(dA * dB, dA * dB)        # transpose on A
+    pt = (pt + pt.conj().T) / 2
+    ppt = float(np.abs(np.linalg.eigvalsh(pt)).sum())
+    R = t.transpose(0, 2, 1, 3).reshape(dA * dA, dB * dB)
+    real = float(np.linalg.svd(R, compute_uv=False).sum())
+    m = min(dA, dB)
+    bound = max(0.0, np.sqrt(2.0 / (m * (m - 1))) * (max(ppt, real) - 1.0))
+    if return_parts:
+        return {"bound": float(bound), "ppt_norm": ppt, "realignment_norm": real}
+    return float(bound)
+
+
+def i_concurrence_from_rho(rho_A: np.ndarray) -> float:
+    '''
+    Concurrence of a PURE bipartite state from the reduced density matrix of
+    one side (Rungta et al., Phys. Rev. A 64, 042315 (2001)):
+    C = sqrt(2 (1 - Tr rho_A^2)); 1 for a two-qubit Bell pair, 0 for a product.
+    Only meaningful if the global state of A and its complement is pure.
+    '''
+    rho_A = np.asarray(rho_A) / np.trace(rho_A).real
+    return float(np.sqrt(max(0.0, 2.0 * (1.0 - np.real(np.trace(rho_A @ rho_A))))))
+
+
+def i_concurrence_from_state(psi: qtn.Tensor, A: list[int]) -> float:
+    '''
+    Concurrence between the node set A and the rest of the network (pure
+    state), traced from a pre-contracted dense state (network.contract_state).
+    '''
+    A = sorted(set(A))
+    if not A:
+        raise ValueError("A must be non-empty")
+    return i_concurrence_from_rho(rho_from_state(psi, A))
+
+
+def i_concurrence(net: qtn.TensorNetwork, A: list[int], optimize=None,
+                  ask_before_contract: bool = False, progbar: bool = False) -> float:
+    '''
+    Concurrence between the node set A and the rest of the network (pure
+    state), contracting the reduced density matrix of A from the network
+    (2^|A| x 2^|A|; keep |A| <~ 12, or pass the smaller side).
+
+    Args:
+        net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
+        A (list[int]): node set (non-empty, not the whole network).
+        optimize (str or cotengra optimizer): contraction path
+            (default: get_path_optimizer()).
+        ask_before_contract (bool): print the contraction cost and ask first.
+        progbar (bool): show a progress bar during the contraction.
+    '''
+    A = sorted(set(A))
+    if not A:
+        raise ValueError("A must be non-empty")
+    if optimize is None:
+        optimize = get_path_optimizer()
+    return i_concurrence_from_rho(partial_trace(net, A, optimize=optimize,
+                                                ask_before_contract=ask_before_contract,
+                                                progbar=progbar))
+
+
 def _mi_from_rho(rho: np.ndarray, pos_a: list[int], pos_b: list[int]) -> float:
     n = len(pos_a) + len(pos_b)
     return (entropy_from_rho(reduce_rho(rho, pos_a, n_sites=n))
@@ -420,7 +549,12 @@ def _negativity_quantity(rho: np.ndarray, pos_a: list[int], pos_b: list[int]) ->
     return log_negativity_from_rho(rho, pos_a, n_sites=len(pos_a) + len(pos_b))
 
 
-_REGION_QUANTITIES = {"log_negativity": _negativity_quantity, "mi": _mi_from_rho}
+def _concurrence_bound_quantity(rho: np.ndarray, pos_a: list[int], pos_b: list[int]) -> float:
+    return concurrence_lower_bound_from_rho(rho, pos_a, n_sites=len(pos_a) + len(pos_b))
+
+
+_REGION_QUANTITIES = {"log_negativity": _negativity_quantity, "mi": _mi_from_rho,
+                      "concurrence_bound": _concurrence_bound_quantity}
 
 
 def _check_regions(regions, N: int) -> list[list[int]]:
@@ -461,7 +595,10 @@ def region_structure(net: qtn.TensorNetwork, G: nx.Graph, regions: list[list[int
             cover the graph (uncovered nodes are traced out).
         quantity (str or callable): "log_negativity" (default; E_N(R_i : R_j)
             in bits, see log_negativity_from_rho), "mi" (mutual information
-            I(R_i : R_j) in bits), or a function f(rho, pos_i, pos_j) -> float
+            I(R_i : R_j) in bits), "concurrence_bound" (lower bound on the
+            concurrence of R_i and R_j, concurrence_lower_bound_from_rho; it
+            adds the realignment test to the partial transpose), or a
+            function f(rho, pos_i, pos_j) -> float
             of the unit-trace RDM of R_i u R_j (rows in sorted node order) and
             the positions of R_i and R_j within it.
         entropies (bool): also return S(R_i) in bits. Computed from the smaller
@@ -485,8 +622,8 @@ def region_structure(net: qtn.TensorNetwork, G: nx.Graph, regions: list[list[int
     elif quantity in _REGION_QUANTITIES:
         f = _REGION_QUANTITIES[quantity]
     else:
-        raise ValueError(f"unknown quantity {quantity!r}; use 'log_negativity', 'mi' "
-                         "or a callable f(rho, pos_i, pos_j)")
+        raise ValueError(f"unknown quantity {quantity!r}; use 'log_negativity', 'mi', "
+                         "'concurrence_bound' or a callable f(rho, pos_i, pos_j)")
     too_big = [(i, j) for i in range(len(regions)) for j in range(i + 1, len(regions))
                if len(regions[i]) + len(regions[j]) > max_sites]
     if too_big:

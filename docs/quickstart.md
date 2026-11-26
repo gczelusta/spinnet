@@ -65,6 +65,24 @@ sm.log_negativity_from_rho(rho, positions)  # any density matrix of qubits
 For a pure state of $A\cup B$ (e.g. $B$ = rest of the graph) $E_N$ equals the
 Renyi-1/2 entropy of $A$.
 
+### Concurrence of larger subsystems
+
+The two-qubit (Wootters) concurrence has no closed form for mixed states of
+larger subsystems. Two things are computable:
+
+```python
+sm.i_concurrence(net, [0, 1])               # node set vs the rest: exact (pure state),
+                                            # sqrt(2(1 - Tr rho_A^2))
+sm.concurrence_lower_bound_from_rho(rho_AB, positions_of_A, return_parts=True)
+# {"bound", "ppt_norm", "realignment_norm"}: Chen-Albeverio-Fei lower bound from the
+# partial transpose and the realignment of rho_AB (any dims: dims=(dA, dB))
+```
+
+A positive bound proves entanglement; the realignment part also detects some
+states with a positive partial transpose, which the log negativity misses
+(e.g. the 3x3 "Tiles" bound-entangled state). For regions use
+`region_structure(..., quantity="concurrence_bound")`.
+
 ### Entanglement between regions
 
 Split the network into regions (disjoint node sets; they need not cover the
