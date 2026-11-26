@@ -89,6 +89,36 @@ $|R_i|+|R_j|\le$ `max_sites` (default 12). Give `draw_region_structure` a
 layout `pos` that follows the geometry of the graph: each region is drawn at
 the mean position of its nodes.
 
+## Geometry of the quantum tetrahedra
+
+Each node is a quantum tetrahedron whose face normals are the SU(2) generators
+$J_a$ of its legs. The geometric operators act on the node's intertwiner qubit:
+the dihedral angles, $\cos\theta_{ab}=-J_a\cdot J_b/(j(j+1))$ (regular
+tetrahedron: $1/3$), and the oriented volume $Q=J_a\cdot(J_b\times J_c)$ with
+volume $V=\tfrac{\sqrt2}{3}\sqrt{|Q|}$. For $j=\tfrac12$, $|Q|$ is a multiple of
+the identity, so $V$ is sharp; the orientation (sign of $Q$) is what correlates.
+
+```python
+geo = sm.geometric_structure_from_graph(G)            # adjacent pairs, invariants:
+# {(a, b): {"shape_shape": [s1, s2], "volume_volume": ..., "mixed": ...}}
+# K5: shape_shape = (2/7, 2/7), volume_volume = 1/7
+sm.geometric_structure_from_graph(G, quantity="shape", symmetric=True)  # leading value
+sm.node_geometry_structure(net, G)[0]                 # <cos theta_ab>, <Q>, <V> of node 0
+
+slots = sm.link_slots(G)                              # node -> link in each leg slot
+sm.dihedral_correlation(net, G, 0, ((0, 1), (0, 2)), 1, ((1, 0), (1, 2)))
+# covariance of the angle between links (0,1),(0,2) at node 0 and (1,0),(1,2) at node 1
+
+sm.cos_dihedral_operator(0, 1), sm.oriented_volume_operator(), sm.volume_operator()
+```
+
+The invariants (singular values of the shape-shape correlation block,
+|orientation correlation|, norm of the mixed blocks) do not depend on the edge
+order, so `symmetric=True` is exact for them; a specific dihedral angle or the
+signed $Q$ correlation depends on the slot assignment (`link_slots`) and is
+computed on the plain path. The operators accept other intertwiners, e.g.
+`spinnet_mi.engine.Wigner4j(1, 1, 1, 1).tensor_numeric()` with `two_j=2`.
+
 Symmetry predicates (via `nauty`):
 
 ```python

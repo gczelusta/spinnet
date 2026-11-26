@@ -39,6 +39,7 @@ nav:
       - spinnet_mi.symmetry: api/symmetry.md
       - spinnet_mi.rdms: api/rdms.md
       - spinnet_mi.entanglement: api/entanglement.md
+      - spinnet_mi.geometry: api/geometry.md
       - spinnet_mi.circuits: api/circuits.md
       - spinnet_mi.blocks: api/blocks.md
       - spinnet_mi.viz: api/viz.md

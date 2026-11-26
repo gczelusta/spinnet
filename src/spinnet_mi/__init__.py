@@ -8,7 +8,9 @@ invariant intertwiner MI between nodes, exactly, by tensor-network contraction,
 with an optional automorphism-orbit reduction that computes one reduced density
 matrix per orbit. Graphs may be simple (nx.Graph) or multigraphs
 (nx.MultiGraph) with parallel links and self-loops. The concurrence of node pairs
-(entanglement of two intertwiner qubits) has the same API (spinnet_mi.entanglement).
+(entanglement of two intertwiner qubits) has the same API (spinnet_mi.entanglement),
+and so do the correlations of the geometry of the quantum tetrahedra -- dihedral
+angles and (oriented) volume (spinnet_mi.geometry).
 
 Quick start:
 
@@ -48,6 +50,12 @@ from .rdms import (expect, load_rdms, mi_from_rdms, orbit_map,
 from .symmetry import (is_edge_transitive, is_vertex_transitive,
                        mi_from_graph_symmetric,
                        mutual_information_structure_symmetric, pair_orbit_reps)
+from .geometry import (correlation_matrix, cos_dihedral_operator, dihedral_correlation,
+                       dihedral_correlation_from_rho, dot_operator, geometric_correlations_from_rho,
+                       geometric_frame, geometric_structure, geometric_structure_from_graph,
+                       link_slots, node_geometry, node_geometry_structure,
+                       oriented_volume_correlation_from_rho, oriented_volume_operator,
+                       spin_matrices, volume_operator)
 from .tensors import get_iota, singlet
 from .viz import (draw_mi_graph, draw_pair_structure, draw_region_structure, mi_to_json,
                   pair_stats,
@@ -79,4 +87,9 @@ __all__ = [
     "metrics", "indegrees", "min_width_order", "min_depth_order",
     "pareto_order",
     "__version__",
+    "spin_matrices", "dot_operator", "cos_dihedral_operator", "oriented_volume_operator",
+    "volume_operator", "geometric_frame", "link_slots", "node_geometry",
+    "correlation_matrix", "geometric_correlations_from_rho", "dihedral_correlation_from_rho",
+    "oriented_volume_correlation_from_rho", "geometric_structure",
+    "geometric_structure_from_graph", "dihedral_correlation", "node_geometry_structure",
 ]

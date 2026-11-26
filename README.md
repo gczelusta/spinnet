@@ -88,6 +88,7 @@ conc = sm.concurrence_from_graph(G)         # entanglement of node pairs (Wootte
                                             # concurrence), same API as the MI functions
 en = sm.log_negativity(sm.flat_network(G), [0], [1, 2])   # entanglement between groups
 en_r, S_r = sm.region_structure_from_graph(G, [[0], [1, 2], [3, 4]])  # ... between regions
+geo = sm.geometric_structure_from_graph(G)  # correlations of dihedral angles and volumes
 ```
 
 Lower-level control (custom link states, standalone entropies):

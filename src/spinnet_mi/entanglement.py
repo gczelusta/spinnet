@@ -150,14 +150,17 @@ def pair_structure(net: qtn.TensorNetwork, G: nx.Graph,
     Args:
         net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
         G (nx.Graph or nx.MultiGraph): probed graph.
-        quantity (callable): 4x4 unit-trace density matrix -> float.
+        quantity (callable): 4x4 unit-trace density matrix -> float (or any
+            value, e.g. a dict, which is returned as is).
         full (bool): all node pairs instead of adjacent pairs.
         symmetric (bool): contract one RDM per pair orbit of Aut(G) and
-            broadcast its value. Exact only if `quantity` is invariant under
-            local unitaries (entropies, MI, concurrence, negativity, spectra),
-            because automorphism-related pairs have unitarily equivalent RDMs
-            (symmetry.mutual_information_structure_symmetric); NOT valid for
-            expectation values of fixed operators.
+            broadcast its value. Automorphism-related pairs have RDMs related
+            by local unitaries, namely the permutations of leg slots induced
+            on each node qubit (symmetry.mutual_information_structure_symmetric).
+            Exact if `quantity` is invariant under those: any local-unitary
+            invariant (entropies, MI, concurrence, negativity, spectra), and
+            the leg-order-independent invariants of geometry.py; NOT valid
+            for expectation values of fixed operators.
         optimize (str or cotengra optimizer): contraction path (default:
             get_path_optimizer()).
         dense_max_n (int): contract the dense state once if N <= dense_max_n,
@@ -174,7 +177,8 @@ def pair_structure(net: qtn.TensorNetwork, G: nx.Graph,
 
     def value(pair):
         r = rho(list(pair))                      # rows ordered by sorted node index
-        return float(quantity(r / np.trace(r).real))
+        q = quantity(r / np.trace(r).real)
+        return float(q) if np.ndim(q) == 0 and not isinstance(q, dict) else q
 
     if not symmetric:
         return {e: value(_canon(e)) for e in probed}

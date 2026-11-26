@@ -933,6 +933,139 @@ def test_draw_region_structure():
     plt.close("all")
 
 
+def test_geometry_operators():
+    import itertools as it
+    d = {k: sm.dot_operator(*k) for k in it.combinations(range(4), 2)}
+    for a in range(4):
+        closure = sum(d[tuple(sorted((a, b)))] for b in range(4) if b != a)
+        assert np.abs(closure + 0.75 * np.eye(2)).max() < 1e-12          # -j(j+1)
+    for (a, b), (c, e) in (((0, 1), (2, 3)), ((0, 2), (1, 3)), ((0, 3), (1, 2))):
+        assert np.abs(d[(a, b)] - d[(c, e)]).max() < 1e-12            # complementary pairs
+    for k in d:
+        op = sm.cos_dihedral_operator(*k)
+        assert np.abs(op - op.conj().T).max() < 1e-12
+        assert abs(np.trace(op).real / 2 - 1 / 3) < 1e-12              # regular tetrahedron
+    q = sm.oriented_volume_operator()
+    assert np.allclose(np.linalg.eigvalsh(q), [-np.sqrt(3) / 4, np.sqrt(3) / 4])
+    assert np.abs(sm.oriented_volume_operator((1, 2, 3)) + q).max() < 1e-12
+    assert np.abs(sm.oriented_volume_operator((1, 0, 2)) + q).max() < 1e-12
+    v = sm.volume_operator()                                            # sharp for j = 1/2
+    assert np.abs(v - np.sqrt(2) / 3 * np.sqrt(np.sqrt(3) / 4) * np.eye(2)).max() < 1e-12
+    f = sm.geometric_frame()
+    gram = np.array([[np.trace(a @ b).real / 2 for b in f] for a in f])
+    assert np.abs(gram - np.eye(3)).max() < 1e-12
+    assert all(np.abs(e @ e - np.eye(2)).max() < 1e-12 for e in f)
+    try:
+        from spinnet_mi.engine import Wigner4j
+    except ImportError:
+        print("  (j = 1 part skipped: sympy not installed)")
+        return
+    iota1 = np.array(Wigner4j(1, 1, 1, 1).tensor_numeric(), dtype=complex)
+    closure = sum(sm.dot_operator(0, b, iota1, two_j=2) for b in (1, 2, 3))
+    assert np.abs(closure + 2 * np.eye(3)).max() < 1e-10
+    assert abs(np.trace(sm.cos_dihedral_operator(0, 1, iota1, two_j=2)).real / 3 - 1 / 3) < 1e-12
+    assert np.allclose(np.linalg.eigvalsh(sm.oriented_volume_operator((0, 1, 2), iota1, 2)),
+                       [-np.sqrt(3), 0, np.sqrt(3)])
+
+
+def test_geometry_known_values():
+    K = sm.geometric_structure_from_graph(nx.complete_graph(5))
+    for v in K.values():
+        assert np.allclose(v["shape_shape"], [2 / 7, 2 / 7]) and abs(v["volume_volume"] - 1 / 7) < 1e-12
+        assert v["mixed"] < 1e-12
+    T = sm.geometric_structure_from_graph(
+        nx.convert_node_labels_to_integers(nx.cartesian_product(nx.cycle_graph(3), nx.cycle_graph(3)),
+                                           ordering="sorted"))
+    for v in T.values():      # paper-repo reference values (correlations.json)
+        assert np.allclose(v["shape_shape"], [0.37512906846240196, 0.08686868686868693], atol=1e-10)
+        assert abs(v["volume_volume"] - 0.04646464646464651) < 1e-10
+    node = sm.node_geometry_structure(sm.flat_network(nx.complete_graph(5)), nx.complete_graph(5))
+    assert all(abs(x - 1 / 3) < 1e-12 for x in node[0]["cos_dihedral"].values())
+    assert abs(node[0]["Q"]) < 1e-12 and abs(node[0]["Q_spread"] - np.sqrt(3) / 4) < 1e-12
+
+
+def test_geometry_independent_of_edge_order():
+    rng = np.random.default_rng(5)
+    graphs = [nx.complete_graph(5), nx.circulant_graph(12, [1, 5]),
+              nx.random_regular_graph(4, 10, seed=3)]
+    for G in graphs:
+        ref = sm.geometric_structure_from_graph(G, full=True)
+        edges = list(G.edges())
+        for _ in range(3):
+            order = rng.permutation(len(edges))
+            H = nx.Graph()
+            H.add_nodes_from(range(G.number_of_nodes()))
+            H.add_edges_from([edges[i][::rng.choice([1, -1])] for i in order])
+            got = sm.geometric_structure_from_graph(H, full=True)
+            for (a, b), v in got.items():
+                r = ref[(a, b)] if (a, b) in ref else ref[(b, a)]
+                assert np.allclose(v["shape_shape"], r["shape_shape"], atol=1e-10)
+                assert abs(v["volume_volume"] - r["volume_volume"]) < 1e-10
+                assert abs(v["mixed"] - r["mixed"]) < 1e-10
+
+
+def test_geometry_pipelines_agree():
+    graphs = [nx.circulant_graph(12, [1, 5]),
+              _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1)),
+              _multigraph([(0, 1), (0, 1), (1, 2), (1, 2), (2, 3), (2, 3), (3, 0), (3, 0)])]
+    for G in graphs:
+        net = sm.flat_network(G)
+        for full in (False, True):
+            plain = sm.geometric_structure(net, G, full=full)
+            sym = sm.geometric_structure(net, G, full=full, symmetric=True)
+            netp = sm.geometric_structure(net, G, full=full, dense_max_n=0)
+            assert list(plain) == list(sym) == list(netp) == sm.adjacent_pairs(G, full=full)
+            for k in plain:
+                for other in (sym[k], netp[k]):
+                    assert np.allclose(plain[k]["shape_shape"], other["shape_shape"], atol=1e-10)
+                    assert abs(plain[k]["volume_volume"] - other["volume_volume"]) < 1e-10
+        sh = sm.geometric_structure(net, G, quantity="shape")
+        assert all(abs(sh[k] - plain_v["shape_shape"][0]) < 1e-12
+                   for k, plain_v in sm.geometric_structure(net, G).items())
+    try:
+        sm.geometric_structure_from_graph(nx.complete_graph(5), quantity="area")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("expected ValueError")
+
+
+def test_dihedral_correlation_matches_direct_computation():
+    G = nx.random_regular_graph(4, 10, seed=11)
+    net = sm.flat_network(G)
+    psi = sm.contract_state(net)
+    slots = sm.link_slots(G)
+    v, w = 2, 7
+    ev, fw = slots[v][:2], slots[w][1:3]
+    got = sm.dihedral_correlation(net, G, v, ev, w, fw)
+    # direct: operators on the two qubits, in the row order of rho_from_state (sorted nodes)
+    a_op = sm.cos_dihedral_operator(0, 1)
+    b_op = sm.cos_dihedral_operator(1, 2)
+    rho = sm.rho_from_state(psi, [v, w])
+    rho = rho / np.trace(rho).real
+    ra = np.einsum('ijkj->ik', rho.reshape(2, 2, 2, 2))
+    rb = np.einsum('ijil->jl', rho.reshape(2, 2, 2, 2))
+    direct = (np.trace(rho @ np.kron(a_op, b_op)).real
+              - np.trace(ra @ a_op).real * np.trace(rb @ b_op).real)
+    assert abs(got - direct) < 1e-12
+    assert abs(sm.dihedral_correlation(net, G, w, fw, v, ev) - got) < 1e-12       # swap nodes
+    assert abs(sm.dihedral_correlation(net, G, v, ev, w, fw, dense_max_n=0) - got) < 1e-10
+    for bad in ((v, (ev[0], fw[0]), w, fw), (v, ev, v, ev)):
+        try:
+            sm.dihedral_correlation(net, G, *bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("expected ValueError")
+    # across a two-link cut the state factorises: no geometric correlation
+    H = nx.Graph()
+    H.add_edges_from([e for e in _k5_minus_edge(0) + _k5_minus_edge(5)] + [(0, 5), (1, 6)])
+    gs = sm.geometric_structure_from_graph(H, full=True)
+    for (a, b), x in gs.items():
+        if (a < 5) != (b < 5):
+            assert max(x["shape_shape"]) < 1e-12 and x["volume_volume"] < 1e-12
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items())
              if name.startswith("test_") and callable(fn)]
