@@ -13,7 +13,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 import networkx as nx
 import numpy as np
 
-import spinnet as sm
+import spinnet as sn
 
 
 def canon(mis: dict) -> dict:
@@ -23,11 +23,11 @@ def canon(mis: dict) -> dict:
 def main() -> None:
     G = nx.complete_graph(5)  # the unique 4-regular graph on N=5
     print(f"Graph: N={G.number_of_nodes()}, edges={G.number_of_edges()}")
-    print(f"vertex-transitive: {sm.is_vertex_transitive(G)}, "
-          f"edge-transitive: {sm.is_edge_transitive(G)}")
+    print(f"vertex-transitive: {sn.is_vertex_transitive(G)}, "
+          f"edge-transitive: {sn.is_edge_transitive(G)}")
 
-    mi_plain = canon(sm.mi_from_graph(G))
-    mi_sym = canon(sm.mi_from_graph_symmetric(G))
+    mi_plain = canon(sn.mi_from_graph(G))
+    mi_sym = canon(sn.mi_from_graph_symmetric(G))
 
     print("\nEdge MI (plain scan):")
     for e, v in sorted(mi_plain.items()):

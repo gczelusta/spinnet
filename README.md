@@ -76,44 +76,44 @@ your platform.
 
 ```python
 import networkx as nx
-import spinnet as sm
+import spinnet as sn
 
 G = nx.circulant_graph(12, [1, 5])          # wreath graph W(6,2), 4-regular
 
-mi_edges = sm.mi_from_graph(G)              # edge MI, plain scan
-mi_sym   = sm.mi_from_graph_symmetric(G)    # same values, orbit-reduced
-mi_full  = sm.mi_from_graph(G, full=True)   # all node pairs
+mi_edges = sn.mi_from_graph(G)              # edge MI, plain scan
+mi_sym   = sn.mi_from_graph_symmetric(G)    # same values, orbit-reduced
+mi_full  = sn.mi_from_graph(G, full=True)   # all node pairs
 
-sm.is_vertex_transitive(G), sm.is_edge_transitive(G)   # (True, True)
+sn.is_vertex_transitive(G), sn.is_edge_transitive(G)   # (True, True)
 
-conc = sm.concurrence_from_graph(G)         # entanglement of node pairs (Wootters
+conc = sn.concurrence_from_graph(G)         # entanglement of node pairs (Wootters
                                             # concurrence), same API as the MI functions
-en = sm.log_negativity(sm.flat_network(G), [0], [1, 2])   # entanglement between groups
-en_r, S_r = sm.region_structure_from_graph(G, [[0], [1, 2], [3, 4]])  # ... between regions
-geo = sm.geometric_structure_from_graph(G)  # correlations of dihedral angles and volumes
+en = sn.log_negativity(sn.flat_network(G), [0], [1, 2])   # entanglement between groups
+en_r, S_r = sn.region_structure_from_graph(G, [[0], [1, 2], [3, 4]])  # ... between regions
+geo = sn.geometric_structure_from_graph(G)  # correlations of dihedral angles and volumes
 ```
 
 Lower-level control (custom link states, standalone entropies):
 
 ```python
-net = sm.flat_network(G)                    # quimb TensorNetwork for |Psi>
-S01 = sm.entropy(net, [0, 1])               # S(rho_{01}), direct contraction
-I = sm.mutual_info(net, [0], [6])           # I(0:6)
-rho = sm.partial_trace(net, keep=[0, 6])    # un-normalised RDM
+net = sn.flat_network(G)                    # quimb TensorNetwork for |Psi>
+S01 = sn.entropy(net, [0, 1])               # S(rho_{01}), direct contraction
+I = sn.mutual_info(net, [0], [6])           # I(0:6)
+rho = sn.partial_trace(net, keep=[0, 6])    # un-normalised RDM
 ```
 
 Save the reduced density matrices themselves and reuse them for anything else
 (expectation values, correlators, purities) without contracting again:
 
 ```python
-rdms = sm.rdm_structure(net, G, full=True)  # {(v,): 2x2, (a,b): 4x4}, unit trace
-sm.save_rdms("w62.npz", rdms, G=G)
+rdms = sn.rdm_structure(net, G, full=True)  # {(v,): 2x2, (a,b): 4x4}, unit trace
+sn.save_rdms("w62.npz", rdms, G=G)
 
-rdms, meta = sm.load_rdms("w62.npz")        # later session
+rdms, meta = sn.load_rdms("w62.npz")        # later session
 sz = np.diag([1.0, -1.0])
-sm.expect(rdms[(0,)], sz)                   # <sigma_z> on node 0
-sm.expect(rdms[(0, 1)], np.kron(sz, sz))    # <sigma_z sigma_z> across an edge
-sm.mi_from_rdms(rdms)                       # the MI structure, for free
+sn.expect(rdms[(0,)], sz)                   # <sigma_z> on node 0
+sn.expect(rdms[(0, 1)], np.kron(sz, sz))    # <sigma_z sigma_z> across an edge
+sn.mi_from_rdms(rdms)                       # the MI structure, for free
 ```
 
 For a long run, `save_path` checkpoints the RDMs as they are computed (atomic
@@ -122,9 +122,9 @@ a corrupt file) and a re-run with the same path resumes it, contracting only
 the missing pairs:
 
 ```python
-rdms = sm.rdm_structure(net, G, full=True, save_path="w62.npz",
+rdms = sn.rdm_structure(net, G, full=True, save_path="w62.npz",
                         checkpoint_every=5)
-_, meta = sm.load_rdms("w62.npz")           # meta["complete"], meta["n_pairs"]
+_, meta = sn.load_rdms("w62.npz")           # meta["complete"], meta["n_pairs"]
 ```
 
 Note that `rdm_structure(..., symmetric=True)` returns *orbit representatives
@@ -132,8 +132,8 @@ only* — on a vertex- and edge-transitive graph, one pair `(0, 1)` and its two
 endpoints. An omitted RDM is unitarily equivalent to its representative (same
 spectrum, same entropy) but **not the same matrix**, so representatives are
 valid for spectral quantities and wrong for the expectation value of a
-specific operator elsewhere in the orbit. `sm.orbit_map(G, rdms)` says which
-representative stands for which node/edge, and `sm.mi_from_rdms(rdms, G=G)`
+specific operator elsewhere in the orbit. `sn.orbit_map(G, rdms)` says which
+representative stands for which node/edge, and `sn.mi_from_rdms(rdms, G=G)`
 expands the reduced set to the MI of every edge.
 
 The general symbolic+numeric engine for **arbitrary spins and holonomies**
@@ -147,15 +147,15 @@ along a topological order, chosen by the node's in-degree, then postselection
 of the auxiliary wires on `|0>`. Needs the `circuits` extra (PennyLane).
 
 ```python
-spec = sm.build_circuit(G)                  # default order: min_width_order(G)
+spec = sn.build_circuit(G)                  # default order: min_width_order(G)
 spec["n_wires"]                             # 12 qubits for K5
-state, p = sm.projected_state(spec)         # p = 0.097222
-psi = sm.circuit_state(G)                   # same state, indexed by node label
+state, p = sn.projected_state(spec)         # p = 0.097222
+psi = sn.circuit_state(G)                   # same state, indexed by node label
 ```
 
 Qubit count and depth trade off against each other — `p` halves per surplus
-qubit, so shots double — and `sm.metrics`, `sm.min_width_order`,
-`sm.min_depth_order` and `sm.pareto_order` explore that without needing
+qubit, so shots double — and `sn.metrics`, `sn.min_width_order`,
+`sn.min_depth_order` and `sn.pareto_order` explore that without needing
 PennyLane installed.
 
 > **The circuit's leg pairing is an output.** Blocks B and D consume their
@@ -220,7 +220,8 @@ spinnet/
 
 A comprehensive test run with sample input and reference output (seven graphs
 covering every symmetry type, both MI pipelines, both contraction strategies,
-RDM storage, the circuit compiler and the symbolic engine):
+RDM storage, the geometry of the quantum tetrahedra, the circuit compiler and
+the symbolic engine):
 
 ```bash
 pip install ".[engine,circuits]"

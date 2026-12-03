@@ -47,13 +47,13 @@ automorphism-covariance proposition behind the reduction. See
 
 ```python
 import networkx as nx
-import spinnet as sm
+import spinnet as sn
 
 G = nx.circulant_graph(12, [1, 5])          # wreath graph W(6,2), 4-regular
 
-mi_edges = sm.mi_from_graph(G)              # edge MI, plain scan
-mi_sym   = sm.mi_from_graph_symmetric(G)    # same values, orbit-reduced
-mi_full  = sm.mi_from_graph(G, full=True)   # all node pairs
+mi_edges = sn.mi_from_graph(G)              # edge MI, plain scan
+mi_sym   = sn.mi_from_graph_symmetric(G)    # same values, orbit-reduced
+mi_full  = sn.mi_from_graph(G, full=True)   # all node pairs
 ```
 
 Continue with [Installation](installation.md) and the

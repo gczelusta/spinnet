@@ -16,11 +16,11 @@ angles and (oriented) volume (spinnet.geometry).
 Quick start:
 
     import networkx as nx
-    import spinnet as sm
+    import spinnet as sn
 
     G = nx.circulant_graph(12, [1, 5])        # W(6,2), 4-regular
-    mi = sm.mi_from_graph_symmetric(G)        # edge MI, orbit-reduced
-    mi_full = sm.mi_from_graph(G, full=True)  # all pairs, plain scan
+    mi = sn.mi_from_graph_symmetric(G)        # edge MI, orbit-reduced
+    mi_full = sn.mi_from_graph(G, full=True)  # all pairs, plain scan
 
 The general engine for arbitrary spins/holonomies (requires sympy) lives in
 `spinnet.engine` and is not imported by default. `spinnet.circuits`

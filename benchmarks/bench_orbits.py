@@ -23,7 +23,7 @@ import time
 import networkx as nx
 import numpy as np
 
-import spinnet as sm
+import spinnet as sn
 from spinnet.symmetry import _autgrp, pair_orbit_reps
 
 
@@ -55,8 +55,8 @@ def main() -> int:
             e_sym.append(len(set(pair_orbit_reps(edges, gens).values())))
             p_plain.append(len(pairs))
             p_sym.append(len(set(pair_orbit_reps(pairs, gens).values())))
-            vt += sm.is_vertex_transitive(G)
-            et += sm.is_edge_transitive(G)
+            vt += sn.is_vertex_transitive(G)
+            et += sn.is_edge_transitive(G)
         dt = time.perf_counter() - t0
         row = dict(N=N, n_graphs=len(graphs), vertex_transitive=vt, edge_transitive=et,
                    edges_plain=int(np.sum(e_plain)), edges_sym=int(np.sum(e_sym)),

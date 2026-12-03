@@ -9,21 +9,21 @@ distinct adjacent nodes:
 
 ```python
 import networkx as nx
-import spinnet as sm
+import spinnet as sn
 
 G = nx.complete_graph(5)                    # K5 is 4-regular
 
-mi = sm.mi_from_graph(G)                    # MI on the edges of G
+mi = sn.mi_from_graph(G)                    # MI on the edges of G
 # {(0, 1): 0.12261..., (0, 2): 0.12261..., ...}
 
-mi_full = sm.mi_from_graph(G, full=True)    # MI on ALL node pairs
+mi_full = sn.mi_from_graph(G, full=True)    # MI on ALL node pairs
 ```
 
 For symmetric graphs, the orbit-reduced variant returns identical values with
 $O(\#\text{orbits})$ contractions instead of one per node and edge:
 
 ```python
-mi_sym = sm.mi_from_graph_symmetric(G)      # same numbers, far fewer RDMs
+mi_sym = sn.mi_from_graph_symmetric(G)      # same numbers, far fewer RDMs
 ```
 
 ## Entanglement: concurrence of node pairs
@@ -35,15 +35,15 @@ MI functions -- same options, same pairs and keys, symmetry reduction and
 stored RDMs:
 
 ```python
-c = sm.concurrence_from_graph(G)                     # adjacent pairs; K5: all 0
-c_full = sm.concurrence_from_graph(G, full=True)     # all node pairs
-c_sym = sm.concurrence_from_graph_symmetric(G)       # one RDM per pair orbit
-sm.concurrence(net, 0, 1)                            # one pair, from a network
-sm.concurrence_from_rdms(rdms, G=G)                  # from stored RDMs
-sm.concurrence_from_rho(rho_ab)                      # any 4x4 density matrix
+c = sn.concurrence_from_graph(G)                     # adjacent pairs; K5: all 0
+c_full = sn.concurrence_from_graph(G, full=True)     # all node pairs
+c_sym = sn.concurrence_from_graph_symmetric(G)       # one RDM per pair orbit
+sn.concurrence(net, 0, 1)                            # one pair, from a network
+sn.concurrence_from_rdms(rdms, G=G)                  # from stored RDMs
+sn.concurrence_from_rho(rho_ab)                      # any 4x4 density matrix
 ```
 
-`sm.pair_structure(net, G, quantity)` evaluates any other function of the
+`sn.pair_structure(net, G, quantity)` evaluates any other function of the
 two-node density matrix over the same pairs (with `symmetric=True` the function
 must be invariant under local unitaries).
 
@@ -56,10 +56,10 @@ $A\cup B$ (in bits; $E_N>0$ certifies entanglement, $E_N=0$ is conclusive
 only for two qubits or a qubit and a qutrit):
 
 ```python
-sm.log_negativity(net, [0], [1, 2])         # node 0 vs. two neighbours; K5: 0.391
-psi = sm.contract_state(net)                # many groups of one small state:
-sm.log_negativity_from_state(psi, [0], [1, 2])
-sm.log_negativity_from_rho(rho, positions)  # any density matrix of qubits
+sn.log_negativity(net, [0], [1, 2])         # node 0 vs. two neighbours; K5: 0.391
+psi = sn.contract_state(net)                # many groups of one small state:
+sn.log_negativity_from_state(psi, [0], [1, 2])
+sn.log_negativity_from_rho(rho, positions)  # any density matrix of qubits
 ```
 
 For a pure state of $A\cup B$ (e.g. $B$ = rest of the graph) $E_N$ equals the
@@ -71,9 +71,9 @@ The two-qubit (Wootters) concurrence has no closed form for mixed states of
 larger subsystems. Two things are computable:
 
 ```python
-sm.i_concurrence(net, [0, 1])               # node set vs the rest: exact (pure state),
+sn.i_concurrence(net, [0, 1])               # node set vs the rest: exact (pure state),
                                             # sqrt(2(1 - Tr rho_A^2))
-sm.concurrence_lower_bound_from_rho(rho_AB, positions_of_A, return_parts=True)
+sn.concurrence_lower_bound_from_rho(rho_AB, positions_of_A, return_parts=True)
 # {"bound", "ppt_norm", "realignment_norm"}: Chen-Albeverio-Fei lower bound from the
 # partial transpose and the realignment of rho_AB (any dims: dims=(dA, dB))
 ```
@@ -93,11 +93,11 @@ region with the rest:
 ```python
 G = nx.circulant_graph(16, [1, 7])                      # W(8,2)
 regions = [[0, 1, 8, 9], [2, 3, 10, 11], [4, 5, 12, 13], [6, 7, 14, 15]]
-en, S = sm.region_structure_from_graph(G, regions)      # {(i, j): E_N}, {i: S(R_i)}
-mi, _ = sm.region_structure_from_graph(G, regions, quantity="mi", entropies=False)
+en, S = sn.region_structure_from_graph(G, regions)      # {(i, j): E_N}, {i: S(R_i)}
+mi, _ = sn.region_structure_from_graph(G, regions, quantity="mi", entropies=False)
 # neighbouring regions: E_N = 0.810, I = 1.877; opposite: E_N = 0.0002, I = 0.618
 
-sm.draw_region_structure(G, regions, en, S, pos=pos)    # discs ~ S(R), lines ~ E_N
+sn.draw_region_structure(G, regions, en, S, pos=pos)    # discs ~ S(R), lines ~ E_N
 ```
 
 The strategy follows the other structure functions (one dense contraction
@@ -117,17 +117,17 @@ volume $V=\tfrac{\sqrt2}{3}\sqrt{|Q|}$. For $j=\tfrac12$, $|Q|$ is a multiple of
 the identity, so $V$ is sharp; the orientation (sign of $Q$) is what correlates.
 
 ```python
-geo = sm.geometric_structure_from_graph(G)            # adjacent pairs, invariants:
+geo = sn.geometric_structure_from_graph(G)            # adjacent pairs, invariants:
 # {(a, b): {"shape_shape": [s1, s2], "volume_volume": ..., "mixed": ...}}
 # K5: shape_shape = (2/7, 2/7), volume_volume = 1/7
-sm.geometric_structure_from_graph(G, quantity="shape", symmetric=True)  # leading value
-sm.node_geometry_structure(net, G)[0]                 # <cos theta_ab>, <Q>, <V> of node 0
+sn.geometric_structure_from_graph(G, quantity="shape", symmetric=True)  # leading value
+sn.node_geometry_structure(net, G)[0]                 # <cos theta_ab>, <Q>, <V> of node 0
 
-slots = sm.link_slots(G)                              # node -> link in each leg slot
-sm.dihedral_correlation(net, G, 0, ((0, 1), (0, 2)), 1, ((1, 0), (1, 2)))
+slots = sn.link_slots(G)                              # node -> link in each leg slot
+sn.dihedral_correlation(net, G, 0, ((0, 1), (0, 2)), 1, ((1, 0), (1, 2)))
 # covariance of the angle between links (0,1),(0,2) at node 0 and (1,0),(1,2) at node 1
 
-sm.cos_dihedral_operator(0, 1), sm.oriented_volume_operator(), sm.volume_operator()
+sn.cos_dihedral_operator(0, 1), sn.oriented_volume_operator(), sn.volume_operator()
 ```
 
 The invariants (singular values of the shape-shape correlation block,
@@ -140,7 +140,7 @@ computed on the plain path. The operators accept other intertwiners, e.g.
 Symmetry predicates (via `nauty`):
 
 ```python
-sm.is_vertex_transitive(G), sm.is_edge_transitive(G)   # (True, True) for K5
+sn.is_vertex_transitive(G), sn.is_edge_transitive(G)   # (True, True) for K5
 ```
 
 ## Lower-level control
@@ -148,21 +148,21 @@ sm.is_vertex_transitive(G), sm.is_edge_transitive(G)   # (True, True) for K5
 Build the network for the flat state once and probe it directly:
 
 ```python
-net = sm.flat_network(G)                    # quimb TensorNetwork for |Psi>, un-normalised
+net = sn.flat_network(G)                    # quimb TensorNetwork for |Psi>, un-normalised
 
-S01 = sm.entropy(net, [0, 1])               # S(rho_{01}), direct contraction
-I   = sm.mutual_info(net, [0], [3])         # I(0:3)
-rho = sm.partial_trace(net, keep=[0, 3])    # un-normalised RDM (trace = <Psi|Psi>)
+S01 = sn.entropy(net, [0, 1])               # S(rho_{01}), direct contraction
+I   = sn.mutual_info(net, [0], [3])         # I(0:3)
+rho = sn.partial_trace(net, keep=[0, 3])    # un-normalised RDM (trace = <Psi|Psi>)
 ```
 
 When probing **many** subsystems of one small-$N$ state (e.g. a cheap filter
 inside a scan over graphs), contract the state once and amortise it:
 
 ```python
-psi = sm.contract_state(net)                # ONE 2^N contraction
-S0  = sm.entropy_from_state(psi, [0])       # each further entropy ~ a trace
-I   = (sm.entropy_from_state(psi, [0]) + sm.entropy_from_state(psi, [3])
-       - sm.entropy_from_state(psi, [0, 3]))
+psi = sn.contract_state(net)                # ONE 2^N contraction
+S0  = sn.entropy_from_state(psi, [0])       # each further entropy ~ a trace
+I   = (sn.entropy_from_state(psi, [0]) + sn.entropy_from_state(psi, [3])
+       - sn.entropy_from_state(psi, [0, 3]))
 ```
 
 This is what the `*_structure` functions do internally below `dense_max_n`;
@@ -173,9 +173,9 @@ Custom link states (departing from the flat sector) go through
 `get_network` / `edges_to_pairs`:
 
 ```python
-pairs = sm.edges_to_pairs(G.edges())
-links = [sm.singlet() for _ in pairs]       # replace entries to perturb links
-net = sm.get_network(links, pairs, sm.get_iota(), N=G.number_of_nodes())
+pairs = sn.edges_to_pairs(G.edges())
+links = [sn.singlet() for _ in pairs]       # replace entries to perturb links
+net = sn.get_network(links, pairs, sn.get_iota(), N=G.number_of_nodes())
 ```
 
 ## Tuning the computation
@@ -193,11 +193,11 @@ Both `mi_from_graph*` and `mutual_information_structure*` accept:
 ## Visualisation and export
 
 ```python
-mi = sm.mi_from_graph(G)
-sm.draw_pair_structure(G, mi, scale=20)     # edge width ∝ MI
-sm.draw_pair_structure(G, sm.concurrence_from_graph(G))   # or any pair quantity
-print(sm.pair_stats(mi))                    # 'Mean: ... std: ...'
-sm.pair_structure_to_json(mi, N=5, gi=0, quantity="mi")   # ./mi_graph_N5_index0.json
+mi = sn.mi_from_graph(G)
+sn.draw_pair_structure(G, mi, scale=20)     # edge width ∝ MI
+sn.draw_pair_structure(G, sn.concurrence_from_graph(G))   # or any pair quantity
+print(sn.pair_stats(mi))                    # 'Mean: ... std: ...'
+sn.pair_structure_to_json(mi, N=5, gi=0, quantity="mi")   # ./mi_graph_N5_index0.json
 ```
 
 ## Saving the density matrices for later
@@ -208,21 +208,21 @@ values, correlators, purities — with no contraction at all:
 
 ```python
 G   = nx.circulant_graph(16, [1, 7])        # W(8,2)
-net = sm.flat_network(G)
+net = sn.flat_network(G)
 
-rdms = sm.rdm_structure(net, G, full=True)  # {(v,): 2x2, (a,b): 4x4}, unit trace
-sm.save_rdms("w82.npz", rdms, G=G, family="W(8,2)")   # 136 RDMs, 33 KiB
+rdms = sn.rdm_structure(net, G, full=True)  # {(v,): 2x2, (a,b): 4x4}, unit trace
+sn.save_rdms("w82.npz", rdms, G=G, family="W(8,2)")   # 136 RDMs, 33 KiB
 ```
 
 ```python
-rdms, meta = sm.load_rdms("w82.npz")        # later session
+rdms, meta = sn.load_rdms("w82.npz")        # later session
 G = nx.from_graph6_bytes(meta["graph6"].encode())     # the graph comes along
 
 sz = np.diag([1.0, -1.0])
-sm.expect(rdms[(0,)], sz)                   # <sigma_z> on node 0
-sm.expect(rdms[(0, 1)], np.kron(sz, sz))    # <sigma_z sigma_z> across an edge
+sn.expect(rdms[(0,)], sz)                   # <sigma_z> on node 0
+sn.expect(rdms[(0, 1)], np.kron(sz, sz))    # <sigma_z sigma_z> across an edge
 np.trace(rdms[(0,)] @ rdms[(0,)]).real      # purity
-sm.mi_from_rdms(rdms)                       # the whole MI structure, for free
+sn.mi_from_rdms(rdms)                       # the whole MI structure, for free
 ```
 
 ### Long runs: checkpointing and resuming
@@ -234,14 +234,14 @@ the run is interrupted with Ctrl-C or dies with an error. Each write is atomic
 is always a complete, loadable set of RDMs, just of a subset of the pairs.
 
 ```python
-rdms = sm.rdm_structure(net, G, full=True, save_path="w82.npz",
+rdms = sn.rdm_structure(net, G, full=True, save_path="w82.npz",
                         checkpoint_every=5)     # ^C-safe
 ```
 
 ```python
-rdms, meta = sm.load_rdms("w82.npz")
+rdms, meta = sn.load_rdms("w82.npz")
 meta["complete"], meta["n_pairs"]           # (False, 113) after an interrupt
-sm.mi_from_rdms(rdms)                       # the pairs that did get computed
+sn.mi_from_rdms(rdms)                       # the pairs that did get computed
 ```
 
 A partial file is self-consistent — the single-node RDMs of a pair are stored
@@ -250,7 +250,7 @@ there. Re-running with the same `save_path` loads it and contracts **only the
 missing pairs**:
 
 ```python
-rdms = sm.rdm_structure(net, G, full=True, save_path="w82.npz")   # resumes
+rdms = sn.rdm_structure(net, G, full=True, save_path="w82.npz")   # resumes
 ```
 
 Resuming refuses a file belonging to a different graph (`ValueError`): the
@@ -267,7 +267,7 @@ matrices for the whole state:
 
 ```python
 G    = nx.circulant_graph(6, [1, 2])        # octahedron
-reps = sm.rdm_structure(sm.flat_network(G), G, symmetric=True)
+reps = sn.rdm_structure(sn.flat_network(G), G, symmetric=True)
 sorted(reps)                                # [(0,), (0, 1), (1,)]
 ```
 
@@ -277,11 +277,11 @@ which stored RDM represents a given node or edge, and to get the MI of *every*
 edge back out of the reduced set:
 
 ```python
-om = sm.orbit_map(G, reps)                  # (v,)/(a,b) -> the key stored for it
+om = sn.orbit_map(G, reps)                  # (v,)/(a,b) -> the key stored for it
 om[(4,)], om[(2, 5)]                        # ((0,), (0, 1))
 
-sm.mi_from_rdms(reps, G=G)                  # MI of all 12 edges, from 3 matrices
-sm.mi_from_rdms(reps, G=G, full=True)       # (with a full=True reduced set)
+sn.mi_from_rdms(reps, G=G)                  # MI of all 12 edges, from 3 matrices
+sn.mi_from_rdms(reps, G=G, full=True)       # (with a full=True reduced set)
 ```
 
 !!! warning "Orbit representatives are not the same matrix"
@@ -324,17 +324,17 @@ in a topological order, followed by postselection of the auxiliary wires on
 
 ```python
 import networkx as nx
-import spinnet as sm
+import spinnet as sn
 
 G = nx.complete_graph(5)
-spec = sm.build_circuit(G)          # order defaults to min_width_order(G)
+spec = sn.build_circuit(G)          # order defaults to min_width_order(G)
 
 spec["n_wires"]                     # 12 qubits
 "".join(spec["types"][v] for v in spec["order"])   # 'ABCDE'
-state, p = sm.projected_state(spec) # p = 0.097222, the postselection probability
+state, p = sn.projected_state(spec) # p = 0.097222, the postselection probability
 ```
 
-`sm.circuit_state(G)` wraps that up and returns the postselected state as an
+`sn.circuit_state(G)` wraps that up and returns the postselected state as an
 array of shape `(2,)*N` **indexed by node label**, so it can be compared with
 `contract_state(flat_network(G))` directly.
 
@@ -342,11 +342,11 @@ Choosing the order is a genuine trade-off: qubits cost shots exponentially
 (`p` halves per surplus qubit), depth costs coherence.
 
 ```python
-for name, order in (("min width", sm.min_width_order(G)),
-                    ("trade-off", sm.pareto_order(G, 0.3)),
-                    ("min depth", sm.min_depth_order(G))):
-    m = sm.metrics(G, order)
-    print(name, m["qubits"], sm.circuit_depth(G, order), m["relative_shots"])
+for name, order in (("min width", sn.min_width_order(G)),
+                    ("trade-off", sn.pareto_order(G, 0.3)),
+                    ("min depth", sn.min_depth_order(G))):
+    m = sn.metrics(G, order)
+    print(name, m["qubits"], sn.circuit_depth(G, order), m["relative_shots"])
 ```
 
 `metrics` needs no PennyLane, so orderings can be explored on a machine without

@@ -44,7 +44,7 @@ from datetime import datetime, timezone
 import networkx as nx
 import numpy as np
 
-import spinnet as sm
+import spinnet as sn
 from spinnet.symmetry import _autgrp, pair_orbit_reps
 
 PROFILES = {
@@ -108,7 +108,7 @@ def family_graph(family: str, n: int, seed: int = 1) -> nx.Graph:
 
 def contraction_width(G: nx.Graph) -> float:
     '''log2 of the largest intermediate tensor of one edge RDM (greedy path).'''
-    net = sm.flat_network(G)
+    net = sn.flat_network(G)
     a, b = sorted(next(iter(G.edges())))
     bra = net.conj().reindex({ix: ix + '_b' for ix in net.inner_inds()})
     bra = bra.reindex({f'k{a}': f'k{a}_b', f'k{b}': f'k{b}_b'})
@@ -118,11 +118,11 @@ def contraction_width(G: nx.Graph) -> float:
 
 
 def run_method(method: str, G: nx.Graph, full: bool, dense_cap: int):
-    net = sm.flat_network(G)
+    net = sn.flat_network(G)
     dense = method.startswith("dense")
     dmn = dense_cap if dense else 0
-    fn = (sm.mutual_information_structure_symmetric if method.endswith("+sym")
-          else sm.mutual_information_structure)
+    fn = (sn.mutual_information_structure_symmetric if method.endswith("+sym")
+          else sn.mutual_information_structure)
     t0 = time.perf_counter()
     mi = fn(net, G, full=full, dense_max_n=dmn)
     return time.perf_counter() - t0, mi
@@ -204,8 +204,8 @@ def main() -> int:
                         continue
                     rec = dict(family=fam, n=n, seed=seed, N=N, mode=mode,
                                width=contraction_width(G),
-                               vertex_transitive=sm.is_vertex_transitive(G),
-                               edge_transitive=sm.is_edge_transitive(G),
+                               vertex_transitive=sn.is_vertex_transitive(G),
+                               edge_transitive=sn.is_edge_transitive(G),
                                times={}, contractions={}, skipped={})
                     ref = None
                     for m in METHODS:

@@ -1,5 +1,5 @@
 import networkx as nx
-import spinnet as sm
+import spinnet as sn
 import cotengra as ctg
 
 # 3x3x3
@@ -27,9 +27,9 @@ opt = ctg.ReusableHyperOptimizer(minimize='combo', reconf_opts={}, progbar=True)
 #     progbar=True,
 # )
 
-mis = sm.mi_from_graph_symmetric(G, dense_max_n=27, optimize=opt, ask_before_contract=False, progbar=True)
+mis = sn.mi_from_graph_symmetric(G, dense_max_n=27, optimize=opt, ask_before_contract=False, progbar=True)
 print(mis)
 
-# net = sm.flat_network(G)
-# rho = sm.partial_trace(net, keep=[0], optimize=opt)
+# net = sn.flat_network(G)
+# rho = sn.partial_trace(net, keep=[0], optimize=opt)
 # print(rho)

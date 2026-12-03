@@ -16,7 +16,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 import networkx as nx
 import numpy as np
 
-import spinnet as sm
+import spinnet as sn
 
 K5_EDGE_MI = 0.122613  # known uniform edge MI of K5 (bits), see the paper
 
@@ -27,14 +27,14 @@ def canon(mis: dict) -> dict:
 
 
 def test_iota_orthonormal():
-    iota = sm.get_iota()
+    iota = sn.get_iota()
     assert iota.shape == (2, 2, 2, 2, 2)
     gram = np.einsum('kabcd,labcd->kl', iota.conj(), iota)
     assert np.allclose(gram, np.eye(2), atol=1e-12)
 
 
 def test_singlet():
-    eps = sm.singlet()
+    eps = sn.singlet()
     assert np.allclose(eps, -eps.T)                      # antisymmetric
     assert np.isclose((np.abs(eps) ** 2).sum(), 1.0)     # normalised
 
@@ -42,8 +42,8 @@ def test_singlet():
 def test_edges_to_pairs_roundtrip():
     G = nx.complete_graph(5)
     edges = list(G.edges())
-    pairs = sm.edges_to_pairs(edges)
-    assert sm.pairs_to_edges(pairs) == edges
+    pairs = sn.edges_to_pairs(edges)
+    assert sn.pairs_to_edges(pairs) == edges
     # every leg 0..4N-1 used exactly once on a closed 4-regular graph
     legs = [leg for p in pairs for leg in p]
     assert sorted(legs) == list(range(4 * 5))
@@ -51,8 +51,8 @@ def test_edges_to_pairs_roundtrip():
 
 def test_k5_uniform_and_pipelines_agree():
     G = nx.complete_graph(5)
-    mi_plain = canon(sm.mi_from_graph(G))
-    mi_sym = canon(sm.mi_from_graph_symmetric(G))
+    mi_plain = canon(sn.mi_from_graph(G))
+    mi_sym = canon(sn.mi_from_graph_symmetric(G))
     assert set(mi_plain) == set(mi_sym) and len(mi_plain) == 10
     # plain vs orbit-reduced: machine precision
     diff = max(abs(mi_plain[k] - mi_sym[k]) for k in mi_plain)
@@ -66,9 +66,9 @@ def test_k5_uniform_and_pipelines_agree():
 def test_full_mi_pipelines_agree_on_w62():
     # W(6,2) = Ci_12(1,5): vertex- and edge-transitive, has non-adjacent pairs.
     G = nx.circulant_graph(12, [1, 5])
-    assert sm.is_vertex_transitive(G) and sm.is_edge_transitive(G)
-    mi_plain = canon(sm.mi_from_graph(G, full=True))
-    mi_sym = canon(sm.mi_from_graph_symmetric(G, full=True))
+    assert sn.is_vertex_transitive(G) and sn.is_edge_transitive(G)
+    mi_plain = canon(sn.mi_from_graph(G, full=True))
+    mi_sym = canon(sn.mi_from_graph_symmetric(G, full=True))
     assert set(mi_plain) == set(mi_sym) and len(mi_plain) == 12 * 11 // 2
     diff = max(abs(mi_plain[k] - mi_sym[k]) for k in mi_plain)
     assert diff < 1e-12, diff
@@ -83,13 +83,13 @@ def test_network_path_matches_dense_path():
     # entropy()/mutual_info() contract per-RDM from the network ('greedy'),
     # mi_from_graph uses the dense-once path at this N -- compare the two.
     G = nx.complete_graph(5)
-    net = sm.flat_network(G)
-    mi_net = sm.mutual_info(net, [0], [1])
-    mi_dense = canon(sm.mi_from_graph(G))[(0, 1)]
+    net = sn.flat_network(G)
+    mi_net = sn.mutual_info(net, [0], [1])
+    mi_dense = canon(sn.mi_from_graph(G))[(0, 1)]
     assert abs(mi_net - mi_dense) < 1e-12
     # forcing the network path inside the structure scan gives the same too
-    mi_forced = canon(sm.mutual_information_structure(net, G, dense_max_n=0))
-    diff = max(abs(mi_forced[k] - canon(sm.mi_from_graph(G))[k]) for k in mi_forced)
+    mi_forced = canon(sn.mutual_information_structure(net, G, dense_max_n=0))
+    diff = max(abs(mi_forced[k] - canon(sn.mi_from_graph(G))[k]) for k in mi_forced)
     assert diff < 1e-12, diff
 
 
@@ -97,28 +97,28 @@ def test_reduce_rho_matches_direct_contraction():
     # single-node RDMs are derived by tracing the pair RDM instead of being
     # contracted separately -- both routes must agree exactly
     G = nx.complete_graph(5)
-    net = sm.flat_network(G)
-    psi = sm.contract_state(net)
+    net = sn.flat_network(G)
+    psi = sn.contract_state(net)
     for (a, b) in [(0, 1), (1, 3), (2, 4)]:
-        rho_ab = sm.rho_from_state(psi, [a, b])
+        rho_ab = sn.rho_from_state(psi, [a, b])
         for pos, v in enumerate((a, b)):
-            derived = sm.reduce_rho(rho_ab, [pos], n_sites=2)
-            direct = sm.rho_from_state(psi, [v])
+            derived = sn.reduce_rho(rho_ab, [pos], n_sites=2)
+            direct = sn.rho_from_state(psi, [v])
             assert np.allclose(derived, direct, atol=1e-12), (a, b, v)
             # same via the network path (un-normalised RDM: compare normalised)
-            net_rho = sm.partial_trace(net, [v])
+            net_rho = sn.partial_trace(net, [v])
             net_rho = net_rho / np.trace(net_rho).real
             d = derived / np.trace(derived).real
             assert np.allclose(d, net_rho, atol=1e-12), (a, b, v)
     # tracing nothing is a no-op
-    rho_ab = sm.rho_from_state(psi, [0, 1])
-    assert np.allclose(sm.reduce_rho(rho_ab, [0, 1], n_sites=2), rho_ab)
+    rho_ab = sn.rho_from_state(psi, [0, 1])
+    assert np.allclose(sn.reduce_rho(rho_ab, [0, 1], n_sites=2), rho_ab)
 
 
 def test_rdm_structure_save_load_and_expectations():
     G = nx.complete_graph(5)
-    net = sm.flat_network(G)
-    rdms = sm.rdm_structure(net, G)
+    net = sn.flat_network(G)
+    rdms = sn.rdm_structure(net, G)
 
     # every node and every edge is present, unit trace, Hermitian, PSD
     assert set(rdms) == {(v,) for v in G.nodes()} | {tuple(sorted(e)) for e in G.edges()}
@@ -130,8 +130,8 @@ def test_rdm_structure_save_load_and_expectations():
         assert np.linalg.eigvalsh(rho).min() > -1e-12, key
 
     # MI reconstructed from the stored matrices == the contracted MI structure
-    mi_direct = sm.mi_from_graph(G)
-    mi_stored = sm.mi_from_rdms(rdms)
+    mi_direct = sn.mi_from_graph(G)
+    mi_stored = sn.mi_from_rdms(rdms)
     for e, val in mi_direct.items():
         assert abs(mi_stored[tuple(sorted(e))] - val) < 1e-12, e
 
@@ -140,16 +140,16 @@ def test_rdm_structure_save_load_and_expectations():
     sz = np.diag([1.0, -1.0])
     eye = np.eye(2)
     for (a, b) in [(0, 1), (2, 4)]:
-        assert abs(sm.expect(rdms[(a, b)], np.eye(4)) - 1) < 1e-12
-        assert abs(sm.expect(rdms[(a,)], sz)
-                   - sm.expect(rdms[(a, b)], np.kron(sz, eye))) < 1e-12
-        assert abs(sm.expect(rdms[(b,)], sz)
-                   - sm.expect(rdms[(a, b)], np.kron(eye, sz))) < 1e-12
+        assert abs(sn.expect(rdms[(a, b)], np.eye(4)) - 1) < 1e-12
+        assert abs(sn.expect(rdms[(a,)], sz)
+                   - sn.expect(rdms[(a, b)], np.kron(sz, eye))) < 1e-12
+        assert abs(sn.expect(rdms[(b,)], sz)
+                   - sn.expect(rdms[(a, b)], np.kron(eye, sz))) < 1e-12
 
     # round-trip through disk
     with tempfile.TemporaryDirectory() as d:
-        path = sm.save_rdms(pathlib.Path(d) / "k5", rdms, G=G, note="test")
-        back, meta = sm.load_rdms(path)
+        path = sn.save_rdms(pathlib.Path(d) / "k5", rdms, G=G, note="test")
+        back, meta = sn.load_rdms(path)
         assert set(back) == set(rdms)
         for key in rdms:
             assert np.allclose(back[key], rdms[key], atol=0), key
@@ -158,24 +158,24 @@ def test_rdm_structure_save_load_and_expectations():
         assert nx.is_isomorphic(G, G2) and sorted(G2.edges()) == sorted(G.edges())
 
     # symmetric mode: one pair per orbit (K5 is edge-transitive -> a single one)
-    reps = sm.rdm_structure(net, G, symmetric=True)
+    reps = sn.rdm_structure(net, G, symmetric=True)
     pair_keys = [k for k in reps if len(k) == 2]
     assert len(pair_keys) == 1
-    mi_reps = sm.mi_from_rdms(reps)
+    mi_reps = sn.mi_from_rdms(reps)
     for key, val in mi_reps.items():
         assert abs(val - mi_stored[key]) < 1e-12, key
 
 
 def test_rdm_checkpoint_resume_after_interrupt():
     G = nx.complete_graph(5)
-    net = sm.flat_network(G)
-    reference = sm.rdm_structure(net, G, full=True)          # 10 pairs, 5 nodes
+    net = sn.flat_network(G)
+    reference = sn.rdm_structure(net, G, full=True)          # 10 pairs, 5 nodes
 
     with tempfile.TemporaryDirectory() as d:
         path = pathlib.Path(d) / "k5_full.npz"
 
         # simulate a kill part-way through: blow up on the 4th pair
-        original = sm.rdms._unit_trace
+        original = sn.rdms._unit_trace
         calls = []
 
         def exploding(rho):
@@ -184,39 +184,39 @@ def test_rdm_checkpoint_resume_after_interrupt():
                 raise RuntimeError("simulated interrupt")
             return original(rho)
 
-        sm.rdms._unit_trace = exploding
+        sn.rdms._unit_trace = exploding
         try:
-            sm.rdm_structure(net, G, full=True, save_path=path,
+            sn.rdm_structure(net, G, full=True, save_path=path,
                              checkpoint_every=1)
             raise AssertionError("the simulated interrupt did not fire")
         except RuntimeError:
             pass
         finally:
-            sm.rdms._unit_trace = original
+            sn.rdms._unit_trace = original
 
         # the file left behind is a valid, self-consistent set of RDMs
-        partial, meta = sm.load_rdms(path)
+        partial, meta = sn.load_rdms(path)
         assert meta["complete"] is False
         assert 0 < meta["n_pairs"] < 10
         for key, rho in partial.items():
             assert abs(np.trace(rho) - 1) < 1e-12, key
             assert np.allclose(rho, reference[key], atol=1e-12), key
-        mi_partial = sm.mi_from_rdms(partial)                # endpoints present
+        mi_partial = sn.mi_from_rdms(partial)                # endpoints present
         assert len(mi_partial) == meta["n_pairs"]
 
         # resuming completes it, and only the missing pairs are contracted
-        done = sm.rdm_structure(net, G, full=True, save_path=path,
+        done = sn.rdm_structure(net, G, full=True, save_path=path,
                                 checkpoint_every=1)
         assert set(done) == set(reference)
         for key in reference:
             assert np.allclose(done[key], reference[key], atol=1e-12), key
-        back, meta = sm.load_rdms(path)
+        back, meta = sn.load_rdms(path)
         assert meta["complete"] is True and meta["n_pairs"] == 10
         assert set(back) == set(reference)
 
         # a checkpoint of another graph must not be silently mixed in
         try:
-            sm.rdm_structure(sm.flat_network(nx.circulant_graph(6, [1, 2])),
+            sn.rdm_structure(sn.flat_network(nx.circulant_graph(6, [1, 2])),
                              nx.circulant_graph(6, [1, 2]), save_path=path)
             raise AssertionError("expected a graph-mismatch error")
         except ValueError as exc:
@@ -225,19 +225,19 @@ def test_rdm_checkpoint_resume_after_interrupt():
 
 def test_orbit_map_expands_symmetric_rdms():
     G = nx.circulant_graph(6, [1, 2])       # octahedron: vertex- and edge-transitive
-    net = sm.flat_network(G)
-    reps = sm.rdm_structure(net, G, symmetric=True)
+    net = sn.flat_network(G)
+    reps = sn.rdm_structure(net, G, symmetric=True)
 
     # one pair orbit + its endpoints, with canonical (smallest) representatives
     assert set(reps) == {(0,), (1,), (0, 1)}
 
     # the map covers every node and every edge, and points into what is stored
-    om = sm.orbit_map(G, reps)
+    om = sn.orbit_map(G, reps)
     assert set(om) == {(v,) for v in G.nodes()} | {tuple(sorted(e)) for e in G.edges()}
     assert set(om.values()) <= set(reps)
 
     # representatives are exact for spectral quantities...
-    full = sm.rdm_structure(net, G)
+    full = sn.rdm_structure(net, G)
     for key, rep in om.items():
         assert np.allclose(np.linalg.eigvalsh(full[key]),
                            np.linalg.eigvalsh(reps[rep]), atol=1e-12), key
@@ -246,16 +246,16 @@ def test_orbit_map_expands_symmetric_rdms():
     assert np.abs(full[(3,)] - reps[(0,)]).max() > 1e-3
 
     # so the MI of every edge can be recovered from 3 stored matrices
-    mi_expanded = sm.mi_from_rdms(reps, G=G)
-    mi_direct = canon(sm.mi_from_graph(G))
+    mi_expanded = sn.mi_from_rdms(reps, G=G)
+    mi_direct = canon(sn.mi_from_graph(G))
     assert set(mi_expanded) == set(mi_direct)
     for key, val in mi_direct.items():
         assert abs(mi_expanded[key] - val) < 1e-12, key
 
     # same over all node pairs
-    reps_full = sm.rdm_structure(net, G, full=True, symmetric=True)
-    mi_full = sm.mi_from_rdms(reps_full, G=G, full=True)
-    mi_ref = canon(sm.mi_from_graph(G, full=True))
+    reps_full = sn.rdm_structure(net, G, full=True, symmetric=True)
+    mi_full = sn.mi_from_rdms(reps_full, G=G, full=True)
+    mi_ref = canon(sn.mi_from_graph(G, full=True))
     assert set(mi_full) == set(mi_ref)
     for key, val in mi_ref.items():
         assert abs(mi_full[key] - val) < 1e-12, key
@@ -266,15 +266,15 @@ def test_circuit_orderings_and_cost_model():
     G = nx.circulant_graph(8, [1, 3])                 # W(4,2), n=8
     n = G.number_of_nodes()
 
-    order = sm.min_width_order(G, seed=0)
+    order = sn.min_width_order(G, seed=0)
     assert sorted(order) == sorted(G.nodes())
-    m = sm.metrics(G, order)
+    m = sn.metrics(G, order)
 
     # identities the cost model claims, on several orderings
-    for o in (order, sm.min_depth_order(G), sm.pareto_order(G, 0.3, iterations=2000),
+    for o in (order, sn.min_depth_order(G), sn.pareto_order(G, 0.3, iterations=2000),
               list(G.nodes())):
-        mm = sm.metrics(G, o)
-        d = sm.indegrees(G, o)
+        mm = sn.metrics(G, o)
+        d = sn.indegrees(G, o)
         assert sum(d.values()) == G.number_of_edges() == 2 * n
         assert mm["qubits"] == 2 * n + sum(1 for v in G if d[v] <= 1)
         assert mm["projections"] == mm["qubits"] - n
@@ -282,7 +282,7 @@ def test_circuit_orderings_and_cost_model():
         assert mm["qubits"] >= 2 * n + 2            # the floor, not 2n+1
 
     # min_width_order must be no worse than an arbitrary order
-    assert m["qubits"] <= sm.metrics(G, list(G.nodes()))["qubits"]
+    assert m["qubits"] <= sn.metrics(G, list(G.nodes()))["qubits"]
 
 
 def test_circuit_reproduces_tensor_network_state():
@@ -295,31 +295,31 @@ def test_circuit_reproduces_tensor_network_state():
     for G in (nx.complete_graph(5), nx.circulant_graph(6, [1, 2])):
         N = G.number_of_nodes()
         ks = [f"k{i}" for i in range(N)]
-        spec = sm.build_circuit(G)
+        spec = sn.build_circuit(G)
 
         # the compiler reports its own leg pairing; the network built from it
         # must be the very same state
-        net = sm.get_network([sm.singlet()] * G.number_of_edges(),
-                             spec["pairs"], sm.get_iota(), N=N)
-        ref = np.asarray(sm.contract_state(net).transpose(*ks).data).ravel()
+        net = sn.get_network([sn.singlet()] * G.number_of_edges(),
+                             spec["pairs"], sn.get_iota(), N=N)
+        ref = np.asarray(sn.contract_state(net).transpose(*ks).data).ravel()
         ref = ref / np.linalg.norm(ref)
 
-        psi = sm.circuit_state(G).ravel()             # already in node order
+        psi = sn.circuit_state(G).ravel()             # already in node order
         assert abs(abs(np.vdot(psi, ref)) - 1) < 1e-10
 
         # cost model vs the actual compiled circuit
-        m = sm.metrics(G, spec["order"])
+        m = sn.metrics(G, spec["order"])
         assert spec["n_wires"] == m["qubits"]
         assert len(spec["proj"]) == m["projections"]
         assert len(spec["res"]) == N
         assert sorted(spec["res"] + spec["proj"]) == list(range(spec["n_wires"]))
-        assert sm.circuit_depth(G, spec["order"]) <= m["depth_model"]
+        assert sn.circuit_depth(G, spec["order"]) <= m["depth_model"]
 
         # flat_network uses a different slot assignment, so the states differ by
         # local unitaries -- MI, the physical invariant, must agree exactly
         mi_circ = _mi_from_vector(psi.reshape([2] * N), N,
                                   [tuple(sorted(e)) for e in G.edges()])
-        mi_net = sm.mi_from_graph(G)
+        mi_net = sn.mi_from_graph(G)
         for key, val in mi_net.items():
             assert abs(mi_circ[tuple(sorted(key))] - val) < 1e-12, key
 
@@ -360,30 +360,30 @@ def test_circuit_holonomy_matches_network():
     G = nx.complete_graph(5)
     N = G.number_of_nodes()
     ks = [f"k{i}" for i in range(N)]
-    sing = sm.singlet().reshape(2, 2)
+    sing = sn.singlet().reshape(2, 2)
 
-    spec0 = sm.build_circuit(G)
+    spec0 = sn.build_circuit(G)
     hol = {e: su2() for e in spec0["directed"][:3]}
-    spec = sm.build_circuit(G, holonomies=hol)
-    v, p = sm.projected_state(spec)
+    spec = sn.build_circuit(G, holonomies=hol)
+    v, p = sn.projected_state(spec)
     psi = np.transpose(v.reshape([2] * N), np.argsort(spec["order"])).ravel()
 
     # documented convention: h acts on the leg at the TARGET node of u->v,
     # i.e. L'[i, j] = sum_k h[j, k] L[i, k]  ==  sing @ h.T
     links = [sing @ hol[e].T if e in hol else sing for e in spec["directed"]]
-    net = sm.get_network(links, spec["pairs"], sm.get_iota(), N=N)
-    ref = np.asarray(sm.contract_state(net).transpose(*ks).data).ravel()
+    net = sn.get_network(links, spec["pairs"], sn.get_iota(), N=N)
+    ref = np.asarray(sn.contract_state(net).transpose(*ks).data).ravel()
     ref = ref / np.linalg.norm(ref)
     assert abs(abs(np.vdot(psi, ref)) - 1) < 1e-10
 
     # a non-trivial holonomy must actually change something
-    flat, p_flat = sm.projected_state(spec0)
+    flat, p_flat = sn.projected_state(spec0)
     assert abs(p - p_flat) > 1e-6
-    assert abs(np.vdot(psi, sm.circuit_state(G).ravel())) < 1 - 1e-6
+    assert abs(np.vdot(psi, sn.circuit_state(G).ravel())) < 1 - 1e-6
 
     # identity holonomies are a no-op
-    ident = sm.circuit_state(G, holonomies={e: np.eye(2) for e in spec0["directed"]})
-    assert abs(abs(np.vdot(ident.ravel(), sm.circuit_state(G).ravel())) - 1) < 1e-12
+    ident = sn.circuit_state(G, holonomies={e: np.eye(2) for e in spec0["directed"]})
+    assert abs(abs(np.vdot(ident.ravel(), sn.circuit_state(G).ravel())) - 1) < 1e-12
 
 
 def test_get_state_tensor_axis_order_at_n_ge_10():
@@ -399,8 +399,8 @@ def test_get_state_tensor_axis_order_at_n_ge_10():
 
     for n in (5, 12):
         G = nx.random_regular_graph(4, n, seed=1)
-        net = sm.flat_network(G)
-        v = sm.get_state_tensor(net)
+        net = sn.flat_network(G)
+        v = sn.get_state_tensor(net)
         ref = contract_state(net).to_dense([f"k{i}" for i in range(n)]).ravel()
         assert abs(abs(np.vdot(v, ref)) - 1) < 1e-10
 
@@ -473,12 +473,12 @@ def test_engine_spins_and_holonomies_follow_input_order():
         if trial:
             rng.shuffle(order)
         conn = [edges[i] for i in order]
-        sn = SpinNetwork(conn, [spins[i] for i in order], [hol[e] for e in conn])
+        snet = SpinNetwork(conn, [spins[i] for i in order], [hol[e] for e in conn])
         # every input edge carries the spin and holonomy it was given
         for e, i in zip(conn, order):
-            assert sn.G[e[0]][e[1]]['spin'] == spins[i]
-            assert sn.G[e[0]][e[1]]['h'] is hol[e]
-        psi = np.asarray(sn.state_vector(), dtype=complex)
+            assert snet.G[e[0]][e[1]]['spin'] == spins[i]
+            assert snet.G[e[0]][e[1]]['h'] is hol[e]
+        psi = np.asarray(snet.state_vector(), dtype=complex)
         assert psi.size == 2 ** 5         # two-dimensional intertwiners
         psi = psi.reshape((2,) * 5)       # state_vector is flat, node order
         ent = _node_entropies(psi)
@@ -511,58 +511,58 @@ K5_EDGE_MI_EXACT = 0.1226129357033865
 
 def test_edges_to_pairs_self_loops_and_parallel_links():
     # a self-loop takes two different slots of its node
-    assert sm.edges_to_pairs([(0, 0), (0, 0)]) == [(0, 1), (2, 3)]
+    assert sn.edges_to_pairs([(0, 0), (0, 0)]) == [(0, 1), (2, 3)]
     # dipole: four parallel links
-    assert sm.edges_to_pairs([(0, 1)] * 4) == [(0, 4), (1, 5), (2, 6), (3, 7)]
+    assert sn.edges_to_pairs([(0, 1)] * 4) == [(0, 4), (1, 5), (2, 6), (3, 7)]
     # simple graphs unchanged
-    assert sm.edges_to_pairs([(0, 1), (0, 4), (0, 3), (0, 2), (1, 2), (1, 4), (1, 3),
+    assert sn.edges_to_pairs([(0, 1), (0, 4), (0, 3), (0, 2), (1, 2), (1, 4), (1, 3),
                               (2, 4), (2, 3), (3, 4)])[:3] == [(0, 4), (1, 16), (2, 12)]
     # every slot exactly once
     G = _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))
-    slots = sorted(x for p in sm.edges_to_pairs(G.edges(), N=6) for x in p)
+    slots = sorted(x for p in sn.edges_to_pairs(G.edges(), N=6) for x in p)
     assert slots == list(range(24))
 
 
 def test_check_four_valent_and_adjacent_pairs():
-    sm.check_four_valent(nx.complete_graph(5))
+    sn.check_four_valent(nx.complete_graph(5))
     for bad in (nx.cycle_graph(5), nx.relabel_nodes(nx.complete_graph(5), {0: 7})):
         try:
-            sm.check_four_valent(bad)
+            sn.check_four_valent(bad)
         except ValueError:
             pass
         else:
             raise AssertionError("expected ValueError")
     G = _multigraph([(0, 1)] * 3 + [(0, 2), (1, 3)] + _k5_minus_edge(2, missing=(0, 1)))
-    sm.check_four_valent(G)
-    pairs = sm.adjacent_pairs(G)
+    sn.check_four_valent(G)
+    pairs = sn.adjacent_pairs(G)
     assert pairs.count((0, 1)) == 1 and len(pairs) == len(set(pairs))
     assert all(u != v for u, v in pairs)
     K5 = nx.complete_graph(5)
-    assert sm.adjacent_pairs(K5) == list(K5.edges())       # simple: unchanged
-    assert sm.is_simple(K5) and not sm.is_simple(G)
+    assert sn.adjacent_pairs(K5) == list(K5.edges())       # simple: unchanged
+    assert sn.is_simple(K5) and not sn.is_simple(G)
 
 
 def test_dipole_is_maximally_entangled():
     G = _multigraph([(0, 1)] * 4)
-    for fn in (sm.mi_from_graph, sm.mi_from_graph_symmetric):
+    for fn in (sn.mi_from_graph, sn.mi_from_graph_symmetric):
         mi = fn(G)
         assert list(mi) == [(0, 1)] and abs(mi[(0, 1)] - 2) < 1e-12
-    assert sm.is_vertex_transitive(G) and sm.is_edge_transitive(G)
+    assert sn.is_vertex_transitive(G) and sn.is_edge_transitive(G)
 
 
 def test_self_loop_node_is_pure_and_acts_as_a_link():
     # node 0 has a self-loop and links to 1, 2; nodes 1..5 form K5 minus (1, 2)
     G = _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))
-    plain = sm.mi_from_graph(G, full=True)
-    sym = sm.mi_from_graph_symmetric(G, full=True)
-    net_path = sm.mutual_information_structure(sm.flat_network(G), G, full=True, dense_max_n=0)
+    plain = sn.mi_from_graph(G, full=True)
+    sym = sn.mi_from_graph_symmetric(G, full=True)
+    net_path = sn.mutual_information_structure(sn.flat_network(G), G, full=True, dense_max_n=0)
     for k in plain:
         assert abs(plain[k] - sym[k]) < 1e-10 and abs(plain[k] - net_path[k]) < 1e-10, k
         if 0 in k:
             assert abs(plain[k]) < 1e-12, k                     # uncorrelated
         else:
             assert abs(plain[k] - K5_EDGE_MI_EXACT) < 1e-12, k   # the rest is K5
-    rdms = sm.rdm_structure(sm.flat_network(G), G)
+    rdms = sn.rdm_structure(sn.flat_network(G), G)
     rho0 = rdms[(0,)]
     assert abs(np.trace(rho0 @ rho0).real - 1) < 1e-12           # pure
 
@@ -573,12 +573,12 @@ def test_two_link_reduction_matches_reduced_multigraph():
              (2, 8), (2, 9), (2, 10), (3, 5), (3, 7), (3, 9), (4, 8), (4, 10), (4, 11),
              (5, 7), (5, 9), (6, 10), (6, 11), (7, 10), (8, 11)]
     G = nx.Graph(edges)
-    full = sm.mi_from_graph(G, full=True)
+    full = sn.mi_from_graph(G, full=True)
     rest = [1, 2, 4, 6, 8, 10, 11]
     idx = {v: i for i, v in enumerate(rest)}
     red = [(idx[u], idx[v]) for u, v in edges if u in idx and v in idx] + [(idx[2], idx[10])]
     R = _multigraph(red)
-    reduced = sm.mi_from_graph(R, full=True)
+    reduced = sn.mi_from_graph(R, full=True)
     for a, b in itertools.combinations(rest, 2):
         assert abs(full[(a, b)] - reduced[(idx[a], idx[b])]) < 1e-12, (a, b)
     assert abs(full[(2, 10)] - 1.0814635967629906) < 1e-12
@@ -593,9 +593,9 @@ def test_cut_vertex_is_pure():
     edges = ([(0, 1), (0, 2), (0, 6), (0, 7)] + _k5_minus_edge(1) + _k5_minus_edge(6))
     G = nx.Graph(edges)
     assert list(nx.articulation_points(G)) == [0]
-    rdms = sm.rdm_structure(sm.flat_network(G), G, full=True)
+    rdms = sn.rdm_structure(sn.flat_network(G), G, full=True)
     assert abs(np.trace(rdms[(0,)] @ rdms[(0,)]).real - 1) < 1e-12
-    mi = sm.mi_from_rdms(rdms)
+    mi = sn.mi_from_rdms(rdms)
     assert max(abs(v) for (a, b), v in mi.items() if (a < 6) != (b < 6) or 0 in (a, b)) < 1e-12
 
 
@@ -603,17 +603,17 @@ def test_multigraph_automorphisms_respect_multiplicities():
     # C4 with links 0-1 and 2-3 tripled: the underlying simple graph C4 is
     # edge-transitive, the multigraph is not (triple vs single links)
     G = _multigraph([(0, 1)] * 3 + [(1, 2)] + [(2, 3)] * 3 + [(3, 0)])
-    assert sm.is_vertex_transitive(G) and not sm.is_edge_transitive(G)
-    assert sm.is_edge_transitive(nx.cycle_graph(4))
+    assert sn.is_vertex_transitive(G) and not sn.is_edge_transitive(G)
+    assert sn.is_edge_transitive(nx.cycle_graph(4))
     # doubled C4: every link doubled, symmetric like C4
     D = _multigraph([(i, (i + 1) % 4) for i in range(4)] * 2)
-    assert sm.is_vertex_transitive(D) and sm.is_edge_transitive(D)
+    assert sn.is_vertex_transitive(D) and sn.is_edge_transitive(D)
     # plain and symmetry-reduced pipelines agree, also on all pairs and via RDMs
     for H in (G, D, _multigraph([(0, 1)] * 3 + [(0, 2), (1, 3)] + _k5_minus_edge(2))):
-        a = sm.mi_from_graph(H, full=True)
-        b = sm.mi_from_graph_symmetric(H, full=True)
-        rd = sm.rdm_structure(sm.flat_network(H), H, full=True, symmetric=True)
-        c = sm.mi_from_rdms(rd, G=H, full=True)
+        a = sn.mi_from_graph(H, full=True)
+        b = sn.mi_from_graph_symmetric(H, full=True)
+        rd = sn.rdm_structure(sn.flat_network(H), H, full=True, symmetric=True)
+        c = sn.mi_from_rdms(rd, G=H, full=True)
         for k in a:
             assert abs(a[k] - b[k]) < 1e-10 and abs(a[k] - c[k]) < 1e-10, k
 
@@ -622,8 +622,8 @@ def test_rdm_files_store_multigraphs():
     G = _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "loop.npz")
-        rdms = sm.rdm_structure(sm.flat_network(G), G, save_path=path)
-        loaded, meta = sm.load_rdms(path)
+        rdms = sn.rdm_structure(sn.flat_network(G), G, save_path=path)
+        loaded, meta = sn.load_rdms(path)
         assert meta["multigraph_edges"] == [list(e) for e in G.edges()]
         assert "graph6" not in meta and meta["complete"]
         for k in rdms:
@@ -631,7 +631,7 @@ def test_rdm_files_store_multigraphs():
         # resuming with a different graph is refused
         H = _multigraph([(0, 1)] * 3 + [(0, 2), (1, 3)] + _k5_minus_edge(2))
         try:
-            sm.rdm_structure(sm.flat_network(H), H, save_path=path)
+            sn.rdm_structure(sn.flat_network(H), H, save_path=path)
         except ValueError:
             pass
         else:
@@ -649,12 +649,12 @@ def test_engine_multigraph_matches_flat_state():
     from spinnet.engine import Holonomy, SpinNetwork
     edges = [(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1)
     j = Rational(1, 2)
-    sn = SpinNetwork(edges, [j] * len(edges), [Holonomy(j, 1, 0) for _ in edges])
-    assert sn.G.is_multigraph()
-    psi = np.asarray(sn.state_vector(), dtype=complex).reshape((2,) * 6)
+    snet = SpinNetwork(edges, [j] * len(edges), [Holonomy(j, 1, 0) for _ in edges])
+    assert snet.G.is_multigraph()
+    psi = np.asarray(snet.state_vector(), dtype=complex).reshape((2,) * 6)
     pairs = list(itertools.combinations(range(6), 2))
     mi_engine = _mi_from_vector(psi, 6, pairs)
-    mi_flat = sm.mi_from_graph(_multigraph(edges), full=True)
+    mi_flat = sn.mi_from_graph(_multigraph(edges), full=True)
     for k in pairs:
         assert abs(mi_engine[k] - mi_flat[k]) < 1e-10, k
 
@@ -666,25 +666,25 @@ def test_circuit_multigraph_and_loops():
         print("  (pennylane not installed -- circuit multigraph test skipped)")
         return
     D = _multigraph([(i, (i + 1) % 4) for i in range(4)] * 2)     # doubled C4
-    spec = sm.build_circuit(D)
-    m = sm.metrics(D, spec["order"])
+    spec = sn.build_circuit(D)
+    m = sn.metrics(D, spec["order"])
     assert spec["n_wires"] == m["qubits"]
     assert sorted(spec["res"] + spec["proj"]) == list(range(spec["n_wires"]))
     assert len(set(spec["directed"])) == D.number_of_edges()       # links distinct
-    psi = sm.circuit_state(D)
+    psi = sn.circuit_state(D)
     pairs = list(itertools.combinations(range(4), 2))
     mi_c = _mi_from_vector(psi, 4, pairs)
-    mi_f = sm.mi_from_graph(D, full=True)
+    mi_f = sn.mi_from_graph(D, full=True)
     for k in pairs:
         assert abs(mi_c[k] - mi_f[k]) < 1e-10, k
     # the network built from the compiler's own pairing is the same state
-    net = sm.get_network([sm.singlet()] * D.number_of_edges(), spec["pairs"], sm.get_iota(), N=4)
-    ref = np.asarray(sm.contract_state(net).transpose(*[f"k{i}" for i in range(4)]).data).ravel()
+    net = sn.get_network([sn.singlet()] * D.number_of_edges(), spec["pairs"], sn.get_iota(), N=4)
+    ref = np.asarray(sn.contract_state(net).transpose(*[f"k{i}" for i in range(4)]).data).ravel()
     assert abs(abs(np.vdot(psi.ravel(), ref / np.linalg.norm(ref))) - 1) < 1e-10
     # self-loops are rejected with a clear message
     L = _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))
     try:
-        sm.build_circuit(L)
+        sn.build_circuit(L)
     except ValueError as exc:
         assert "self-loop" in str(exc)
     else:
@@ -710,15 +710,15 @@ def _random_u2(rng):
 
 def test_concurrence_from_rho_known_states():
     bell = np.array([0, 1, -1, 0]) / np.sqrt(2)
-    assert abs(sm.concurrence_from_rho(np.outer(bell, bell)) - 1) < 1e-12
-    assert sm.concurrence_from_rho(np.diag([0.5, 0, 0, 0.5])) < 1e-12     # classical
-    assert sm.concurrence_from_rho(np.eye(4) / 4) < 1e-12                 # product
+    assert abs(sn.concurrence_from_rho(np.outer(bell, bell)) - 1) < 1e-12
+    assert sn.concurrence_from_rho(np.diag([0.5, 0, 0, 0.5])) < 1e-12     # classical
+    assert sn.concurrence_from_rho(np.eye(4) / 4) < 1e-12                 # product
     for p in (0.2, 1 / 3, 0.5, 0.9):                                       # Werner states
         rho = p * np.outer(bell, bell) + (1 - p) * np.eye(4) / 4
-        assert abs(sm.concurrence_from_rho(rho) - max(0, (3 * p - 1) / 2)) < 1e-12
-        assert abs(sm.concurrence_from_rho(7.3 * rho) - max(0, (3 * p - 1) / 2)) < 1e-12
+        assert abs(sn.concurrence_from_rho(rho) - max(0, (3 * p - 1) / 2)) < 1e-12
+        assert abs(sn.concurrence_from_rho(7.3 * rho) - max(0, (3 * p - 1) / 2)) < 1e-12
     try:
-        sm.concurrence_from_rho(np.eye(2) / 2)
+        sn.concurrence_from_rho(np.eye(2) / 2)
     except ValueError:
         pass
     else:
@@ -727,27 +727,27 @@ def test_concurrence_from_rho_known_states():
     for _ in range(20):
         a = rng.normal(size=(4, 4)) + 1j * rng.normal(size=(4, 4))
         rho = a @ a.conj().T
-        c = sm.concurrence_from_rho(rho)
+        c = sn.concurrence_from_rho(rho)
         assert abs(c - _concurrence_reference(rho)) < 1e-10
         u = np.kron(_random_u2(rng), _random_u2(rng))                    # local unitary
-        assert abs(sm.concurrence_from_rho(u @ rho @ u.conj().T) - c) < 1e-10
+        assert abs(sn.concurrence_from_rho(u @ rho @ u.conj().T) - c) < 1e-10
 
 
 def test_concurrence_known_graphs():
-    assert max(sm.concurrence_from_graph(nx.complete_graph(5), full=True).values()) < 1e-12
+    assert max(sn.concurrence_from_graph(nx.complete_graph(5), full=True).values()) < 1e-12
     g70 = nx.Graph([(0, 3), (0, 4), (0, 5), (0, 6), (1, 3), (1, 4), (1, 5), (1, 6),
                     (2, 3), (2, 4), (2, 5), (2, 6), (3, 5), (4, 6)])       # graph (7,0)
-    assert abs(max(sm.concurrence_from_graph(g70).values()) - 1 / 7) < 1e-12
-    assert abs(sm.concurrence_from_graph(_multigraph([(0, 1)] * 4))[(0, 1)] - 1) < 1e-12
+    assert abs(max(sn.concurrence_from_graph(g70).values()) - 1 / 7) < 1e-12
+    assert abs(sn.concurrence_from_graph(_multigraph([(0, 1)] * 4))[(0, 1)] - 1) < 1e-12
     triple = _multigraph([(0, 1)] * 3 + [(0, 2), (1, 3)] + _k5_minus_edge(2))
-    assert abs(sm.concurrence_from_graph(triple)[(0, 1)] - 1) < 1e-12
+    assert abs(sn.concurrence_from_graph(triple)[(0, 1)] - 1) < 1e-12
     w62 = nx.circulant_graph(12, [1, 5])                    # twins i, i+6: entangled
-    c = sm.concurrence_from_graph_symmetric(w62, full=True)
+    c = sn.concurrence_from_graph_symmetric(w62, full=True)
     assert abs(c[(0, 6)] - 0.0270) < 5e-4
     assert max(v for (a, b), v in c.items() if (b - a) % 12 != 6) < 1e-12
-    net = sm.flat_network(g70)
-    pair = max(sm.concurrence_from_graph(g70).items(), key=lambda kv: kv[1])[0]
-    assert abs(sm.concurrence(net, *pair) - 1 / 7) < 1e-12
+    net = sn.flat_network(g70)
+    pair = max(sn.concurrence_from_graph(g70).items(), key=lambda kv: kv[1])[0]
+    assert abs(sn.concurrence(net, *pair) - 1 / 7) < 1e-12
 
 
 def test_concurrence_pipelines_agree():
@@ -755,17 +755,17 @@ def test_concurrence_pipelines_agree():
               _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1)),
               _multigraph([(0, 1)] * 3 + [(0, 2), (1, 3)] + _k5_minus_edge(2))]
     for G in graphs:
-        net = sm.flat_network(G)
+        net = sn.flat_network(G)
         for full in (False, True):
-            plain = sm.concurrence_structure(net, G, full=full)
-            sym = sm.concurrence_structure_symmetric(net, G, full=full)
-            netpath = sm.concurrence_structure(net, G, full=full, dense_max_n=0)
-            assert list(plain) == list(sm.mutual_information_structure(net, G, full=full))
+            plain = sn.concurrence_structure(net, G, full=full)
+            sym = sn.concurrence_structure_symmetric(net, G, full=full)
+            netpath = sn.concurrence_structure(net, G, full=full, dense_max_n=0)
+            assert list(plain) == list(sn.mutual_information_structure(net, G, full=full))
             assert list(sym) == list(plain)
-            rd = sm.rdm_structure(net, G, full=full)
-            rd_sym = sm.rdm_structure(net, G, full=full, symmetric=True)
-            from_rd = sm.concurrence_from_rdms(rd)
-            from_rd_sym = sm.concurrence_from_rdms(rd_sym, G=G, full=full)
+            rd = sn.rdm_structure(net, G, full=full)
+            rd_sym = sn.rdm_structure(net, G, full=full, symmetric=True)
+            from_rd = sn.concurrence_from_rdms(rd)
+            from_rd_sym = sn.concurrence_from_rdms(rd_sym, G=G, full=full)
             for k, v in plain.items():
                 kc = tuple(sorted(k))
                 assert abs(v - sym[k]) < 1e-10, (k, v, sym[k])
@@ -776,26 +776,26 @@ def test_concurrence_pipelines_agree():
 
 def test_log_negativity_known_states():
     bell = np.array([0, 1, -1, 0]) / np.sqrt(2)
-    assert abs(sm.log_negativity_from_rho(np.outer(bell, bell), [0]) - 1) < 1e-12
-    assert abs(sm.log_negativity_from_rho(np.outer(bell, bell), [1]) - 1) < 1e-12
-    assert sm.log_negativity_from_rho(np.eye(4) / 4, [0]) < 1e-12
+    assert abs(sn.log_negativity_from_rho(np.outer(bell, bell), [0]) - 1) < 1e-12
+    assert abs(sn.log_negativity_from_rho(np.outer(bell, bell), [1]) - 1) < 1e-12
+    assert sn.log_negativity_from_rho(np.eye(4) / 4, [0]) < 1e-12
     rng = np.random.default_rng(2)
     for _ in range(10):
         # two qubits: E_N > 0 exactly when the concurrence is > 0
         a = rng.normal(size=(4, 4)) + 1j * rng.normal(size=(4, 4))
         w = rng.uniform(0, 1)
         rho = w * a @ a.conj().T / np.trace(a @ a.conj().T).real + (1 - w) * np.eye(4) / 4
-        assert (sm.log_negativity_from_rho(rho, [0]) > 1e-10) == (sm.concurrence_from_rho(rho) > 1e-10)
+        assert (sn.log_negativity_from_rho(rho, [0]) > 1e-10) == (sn.concurrence_from_rho(rho) > 1e-10)
         # pure state of 1 + 2 qubits: E_N = Renyi-1/2 entropy of the single qubit
         v = rng.normal(size=8) + 1j * rng.normal(size=8)
         v /= np.linalg.norm(v)
         p = np.linalg.eigvalsh(v.reshape(2, 4) @ v.reshape(2, 4).conj().T)
         renyi_half = 2 * np.log2(np.sqrt(np.clip(p, 0, None)).sum())
-        assert abs(sm.log_negativity_from_rho(np.outer(v, v.conj()), [0]) - renyi_half) < 1e-10
-        assert abs(sm.log_negativity_from_rho(np.outer(v, v.conj()), [1, 2]) - renyi_half) < 1e-10
+        assert abs(sn.log_negativity_from_rho(np.outer(v, v.conj()), [0]) - renyi_half) < 1e-10
+        assert abs(sn.log_negativity_from_rho(np.outer(v, v.conj()), [1, 2]) - renyi_half) < 1e-10
     for bad in (([0], [0]), ([], [1])):
         try:
-            sm.log_negativity(sm.flat_network(nx.complete_graph(5)), *bad)
+            sn.log_negativity(sn.flat_network(nx.complete_graph(5)), *bad)
         except ValueError:
             pass
         else:
@@ -804,30 +804,30 @@ def test_log_negativity_known_states():
 
 def test_log_negativity_on_graphs():
     G = nx.complete_graph(5)
-    net = sm.flat_network(G)
-    psi = sm.contract_state(net)
+    net = sn.flat_network(G)
+    psi = sn.contract_state(net)
     # a node is not entangled with any single neighbour, but with two of them
-    assert sm.log_negativity(net, [0], [1]) < 1e-12
-    assert abs(sm.log_negativity(net, [0], [1, 2]) - 0.391444606807) < 1e-9
+    assert sn.log_negativity(net, [0], [1]) < 1e-12
+    assert abs(sn.log_negativity(net, [0], [1, 2]) - 0.391444606807) < 1e-9
     # in K5 the four neighbours are the rest: pure state, E_N = Renyi-1/2 = 1 bit
-    assert abs(sm.log_negativity(net, [0], [1, 2, 3, 4]) - 1) < 1e-10
+    assert abs(sn.log_negativity(net, [0], [1, 2, 3, 4]) - 1) < 1e-10
     for H in (G, nx.circulant_graph(12, [1, 5]),
               _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))):
-        nt = sm.flat_network(H)
-        ps = sm.contract_state(nt)
+        nt = sn.flat_network(H)
+        ps = sn.contract_state(nt)
         groups = [([0], [1]), ([0], [1, 2]), ([0, 1], [2, 3]), ([1], [0, 2, 3])]
         for A, B in groups:
-            e1 = sm.log_negativity(nt, A, B)
-            e2 = sm.log_negativity_from_state(ps, A, B)
-            e3 = sm.log_negativity(nt, B, A)                    # symmetric in A, B
+            e1 = sn.log_negativity(nt, A, B)
+            e2 = sn.log_negativity_from_state(ps, A, B)
+            e3 = sn.log_negativity(nt, B, A)                    # symmetric in A, B
             assert abs(e1 - e2) < 1e-10 and abs(e1 - e3) < 1e-10, (A, B, e1, e2, e3)
         # pairs: E_N > 0 exactly where the concurrence is > 0
-        conc = sm.concurrence_from_graph(H, full=True)
+        conc = sn.concurrence_from_graph(H, full=True)
         for (a, b), c in conc.items():
-            assert (sm.log_negativity_from_state(ps, [a], [b]) > 1e-10) == (c > 1e-10)
+            assert (sn.log_negativity_from_state(ps, [a], [b]) > 1e-10) == (c > 1e-10)
     # a node with a self-loop is pure: no entanglement with anything
     L = _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))
-    assert sm.log_negativity(sm.flat_network(L), [0], [1, 2, 3, 4, 5]) < 1e-12
+    assert sn.log_negativity(sn.flat_network(L), [0], [1, 2, 3, 4, 5]) < 1e-12
 
 
 def test_draw_pair_structure():
@@ -837,14 +837,14 @@ def test_draw_pair_structure():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     G = nx.complete_graph(5)
-    mi = sm.mi_from_graph(G)
-    sm.draw_pair_structure(G, mi, scale=20)
-    sm.draw_pair_structure(G, sm.concurrence_from_graph(G, full=True), full=True,
+    mi = sn.mi_from_graph(G)
+    sn.draw_pair_structure(G, mi, scale=20)
+    sn.draw_pair_structure(G, sn.concurrence_from_graph(G, full=True), full=True,
                            pos=nx.circular_layout(G))
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
-        sm.draw_mi_graph(G, mi)                         # deprecated aliases still work
-        assert sm.stats_of_mi(mi) == sm.pair_stats(mi)
+        sn.draw_mi_graph(G, mi)                         # deprecated aliases still work
+        assert sn.stats_of_mi(mi) == sn.pair_stats(mi)
     assert sum(issubclass(x.category, DeprecationWarning) for x in w) == 2
     plt.close("all")
 
@@ -854,15 +854,15 @@ def test_pair_structure_to_json():
     import tempfile
     import warnings
     G = nx.complete_graph(5)
-    mi = sm.mi_from_graph(G)
+    mi = sn.mi_from_graph(G)
     with tempfile.TemporaryDirectory() as d:
-        path = sm.pair_structure_to_json(sm.concurrence_from_graph(G, full=True), 5, 3,
+        path = sn.pair_structure_to_json(sn.concurrence_from_graph(G, full=True), 5, 3,
                                          full=True, folder=d, quantity="concurrence")
         assert path == f"{d}/concurrence_full_graph_N5_index3.json"
         assert len(json.load(open(path))) == 10
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
-            sm.mi_to_json(mi, N=5, gi=0, folder=d)      # old name, old filename
+            sn.mi_to_json(mi, N=5, gi=0, folder=d)      # old name, old filename
         rec = json.load(open(f"{d}/mi_graph_N5_index0.json"))
         assert [(r["source"], r["target"]) for r in rec] == list(mi)
         assert all(r["weight"] == mi[(r["source"], r["target"])] for r in rec)
@@ -870,49 +870,49 @@ def test_pair_structure_to_json():
 
 def test_region_structure():
     G = nx.circulant_graph(16, [1, 7])                      # W(8,2), twins i, i+8
-    net = sm.flat_network(G)
-    psi = sm.contract_state(net)
+    net = sn.flat_network(G)
+    psi = sn.contract_state(net)
     regs = [[0, 1, 8, 9], [2, 3, 10, 11], [4, 5, 12, 13], [6, 7, 14, 15]]
-    en, S = sm.region_structure(net, G, regs)
+    en, S = sn.region_structure(net, G, regs)
     assert set(en) == {(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)}
     for (i, j), v in en.items():
-        assert abs(v - sm.log_negativity_from_state(psi, regs[i], regs[j])) < 1e-10
+        assert abs(v - sn.log_negativity_from_state(psi, regs[i], regs[j])) < 1e-10
     for i, R in enumerate(regs):
-        assert abs(S[i] - sm.entropy_from_state(psi, R)) < 1e-10
+        assert abs(S[i] - sn.entropy_from_state(psi, R)) < 1e-10
     # rotation symmetry: neighbouring regions equal, opposite regions equal
     assert abs(en[(0, 1)] - en[(2, 3)]) < 1e-10 and en[(0, 1)] > 100 * en[(0, 2)]
     # network path and the graph wrapper agree with the dense path
-    en0, S0 = sm.region_structure(net, G, regs, dense_max_n=0)
-    en1, S1 = sm.region_structure_from_graph(G, regs)
+    en0, S0 = sn.region_structure(net, G, regs, dense_max_n=0)
+    en1, S1 = sn.region_structure_from_graph(G, regs)
     for k in en:
         assert abs(en[k] - en0[k]) < 1e-10 and abs(en[k] - en1[k]) < 1e-10
     for k in S:
         assert abs(S[k] - S0[k]) < 1e-10 and abs(S[k] - S1[k]) < 1e-10
     # MI between regions == mutual_info; a callable quantity; regions need not cover G
-    mi, _ = sm.region_structure(net, G, regs[:2], quantity="mi", entropies=False)
-    assert abs(mi[(0, 1)] - sm.mutual_info(net, regs[0], regs[1])) < 1e-10
-    tr, ent = sm.region_structure(net, G, regs[:3], entropies=False,
+    mi, _ = sn.region_structure(net, G, regs[:2], quantity="mi", entropies=False)
+    assert abs(mi[(0, 1)] - sn.mutual_info(net, regs[0], regs[1])) < 1e-10
+    tr, ent = sn.region_structure(net, G, regs[:3], entropies=False,
                                   quantity=lambda rho, pa, pb: len(pa) + 10 * len(pb))
     assert tr == {(0, 1): 44, (0, 2): 44, (1, 2): 44} and ent == {}
     # K5: one node vs two others; a region larger than half the graph has its
     # entropy computed from the complement
     K = nx.complete_graph(5)
-    psi5 = sm.contract_state(sm.flat_network(K))
-    en5, S5 = sm.region_structure_from_graph(K, [[0], [1, 2]])
+    psi5 = sn.contract_state(sn.flat_network(K))
+    en5, S5 = sn.region_structure_from_graph(K, [[0], [1, 2]])
     assert abs(en5[(0, 1)] - 0.391444606807) < 1e-9
-    _, S5 = sm.region_structure_from_graph(K, [[4], [1, 2, 3]])
-    assert abs(S5[1] - sm.entropy_from_state(psi5, [1, 2, 3])) < 1e-10
-    assert abs(S5[1] - sm.entropy_from_state(psi5, [0, 4])) < 1e-10
+    _, S5 = sn.region_structure_from_graph(K, [[4], [1, 2, 3]])
+    assert abs(S5[1] - sn.entropy_from_state(psi5, [1, 2, 3])) < 1e-10
+    assert abs(S5[1] - sn.entropy_from_state(psi5, [0, 4])) < 1e-10
     for bad in ([[0, 1], [1, 2]], [[0], []], [[0], [99]]):
         try:
-            sm.region_structure(net, G, bad)
+            sn.region_structure(net, G, bad)
         except ValueError:
             pass
         else:
             raise AssertionError(f"expected ValueError for {bad}")
     for kw in ({"max_sites": 6}, {"quantity": "concurrence"}):
         try:
-            sm.region_structure(net, G, regs, **kw)
+            sn.region_structure(net, G, regs, **kw)
         except ValueError:
             pass
         else:
@@ -925,33 +925,33 @@ def test_draw_region_structure():
     import matplotlib.pyplot as plt
     G = nx.circulant_graph(16, [1, 7])
     regs = [[0, 1, 8, 9], [2, 3, 10, 11], [4, 5, 12, 13], [6, 7, 14, 15]]
-    en, S = sm.region_structure_from_graph(G, regs)
-    ax = sm.draw_region_structure(G, regs, en, S, pos=nx.circular_layout(G))
+    en, S = sn.region_structure_from_graph(G, regs)
+    ax = sn.draw_region_structure(G, regs, en, S, pos=nx.circular_layout(G))
     assert ax is not None
-    sm.draw_region_structure(G, regs[:2], {(0, 1): en[(0, 1)]}, show_graph=False,
+    sn.draw_region_structure(G, regs[:2], {(0, 1): en[(0, 1)]}, show_graph=False,
                              edge_labels=False)
     plt.close("all")
 
 
 def test_geometry_operators():
     import itertools as it
-    d = {k: sm.dot_operator(*k) for k in it.combinations(range(4), 2)}
+    d = {k: sn.dot_operator(*k) for k in it.combinations(range(4), 2)}
     for a in range(4):
         closure = sum(d[tuple(sorted((a, b)))] for b in range(4) if b != a)
         assert np.abs(closure + 0.75 * np.eye(2)).max() < 1e-12          # -j(j+1)
     for (a, b), (c, e) in (((0, 1), (2, 3)), ((0, 2), (1, 3)), ((0, 3), (1, 2))):
         assert np.abs(d[(a, b)] - d[(c, e)]).max() < 1e-12            # complementary pairs
     for k in d:
-        op = sm.cos_dihedral_operator(*k)
+        op = sn.cos_dihedral_operator(*k)
         assert np.abs(op - op.conj().T).max() < 1e-12
         assert abs(np.trace(op).real / 2 - 1 / 3) < 1e-12              # regular tetrahedron
-    q = sm.oriented_volume_operator()
+    q = sn.oriented_volume_operator()
     assert np.allclose(np.linalg.eigvalsh(q), [-np.sqrt(3) / 4, np.sqrt(3) / 4])
-    assert np.abs(sm.oriented_volume_operator((1, 2, 3)) + q).max() < 1e-12
-    assert np.abs(sm.oriented_volume_operator((1, 0, 2)) + q).max() < 1e-12
-    v = sm.volume_operator()                                            # sharp for j = 1/2
+    assert np.abs(sn.oriented_volume_operator((1, 2, 3)) + q).max() < 1e-12
+    assert np.abs(sn.oriented_volume_operator((1, 0, 2)) + q).max() < 1e-12
+    v = sn.volume_operator()                                            # sharp for j = 1/2
     assert np.abs(v - np.sqrt(2) / 3 * np.sqrt(np.sqrt(3) / 4) * np.eye(2)).max() < 1e-12
-    f = sm.geometric_frame()
+    f = sn.geometric_frame()
     gram = np.array([[np.trace(a @ b).real / 2 for b in f] for a in f])
     assert np.abs(gram - np.eye(3)).max() < 1e-12
     assert all(np.abs(e @ e - np.eye(2)).max() < 1e-12 for e in f)
@@ -961,25 +961,25 @@ def test_geometry_operators():
         print("  (j = 1 part skipped: sympy not installed)")
         return
     iota1 = np.array(Wigner4j(1, 1, 1, 1).tensor_numeric(), dtype=complex)
-    closure = sum(sm.dot_operator(0, b, iota1, two_j=2) for b in (1, 2, 3))
+    closure = sum(sn.dot_operator(0, b, iota1, two_j=2) for b in (1, 2, 3))
     assert np.abs(closure + 2 * np.eye(3)).max() < 1e-10
-    assert abs(np.trace(sm.cos_dihedral_operator(0, 1, iota1, two_j=2)).real / 3 - 1 / 3) < 1e-12
-    assert np.allclose(np.linalg.eigvalsh(sm.oriented_volume_operator((0, 1, 2), iota1, 2)),
+    assert abs(np.trace(sn.cos_dihedral_operator(0, 1, iota1, two_j=2)).real / 3 - 1 / 3) < 1e-12
+    assert np.allclose(np.linalg.eigvalsh(sn.oriented_volume_operator((0, 1, 2), iota1, 2)),
                        [-np.sqrt(3), 0, np.sqrt(3)])
 
 
 def test_geometry_known_values():
-    K = sm.geometric_structure_from_graph(nx.complete_graph(5))
+    K = sn.geometric_structure_from_graph(nx.complete_graph(5))
     for v in K.values():
         assert np.allclose(v["shape_shape"], [2 / 7, 2 / 7]) and abs(v["volume_volume"] - 1 / 7) < 1e-12
         assert v["mixed"] < 1e-12
-    T = sm.geometric_structure_from_graph(
+    T = sn.geometric_structure_from_graph(
         nx.convert_node_labels_to_integers(nx.cartesian_product(nx.cycle_graph(3), nx.cycle_graph(3)),
                                            ordering="sorted"))
     for v in T.values():      # paper-repo reference values (correlations.json)
         assert np.allclose(v["shape_shape"], [0.37512906846240196, 0.08686868686868693], atol=1e-10)
         assert abs(v["volume_volume"] - 0.04646464646464651) < 1e-10
-    node = sm.node_geometry_structure(sm.flat_network(nx.complete_graph(5)), nx.complete_graph(5))
+    node = sn.node_geometry_structure(sn.flat_network(nx.complete_graph(5)), nx.complete_graph(5))
     assert all(abs(x - 1 / 3) < 1e-12 for x in node[0]["cos_dihedral"].values())
     assert abs(node[0]["Q"]) < 1e-12 and abs(node[0]["Q_spread"] - np.sqrt(3) / 4) < 1e-12
 
@@ -989,14 +989,14 @@ def test_geometry_independent_of_edge_order():
     graphs = [nx.complete_graph(5), nx.circulant_graph(12, [1, 5]),
               nx.random_regular_graph(4, 10, seed=3)]
     for G in graphs:
-        ref = sm.geometric_structure_from_graph(G, full=True)
+        ref = sn.geometric_structure_from_graph(G, full=True)
         edges = list(G.edges())
         for _ in range(3):
             order = rng.permutation(len(edges))
             H = nx.Graph()
             H.add_nodes_from(range(G.number_of_nodes()))
             H.add_edges_from([edges[i][::rng.choice([1, -1])] for i in order])
-            got = sm.geometric_structure_from_graph(H, full=True)
+            got = sn.geometric_structure_from_graph(H, full=True)
             for (a, b), v in got.items():
                 r = ref[(a, b)] if (a, b) in ref else ref[(b, a)]
                 assert np.allclose(v["shape_shape"], r["shape_shape"], atol=1e-10)
@@ -1009,21 +1009,21 @@ def test_geometry_pipelines_agree():
               _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1)),
               _multigraph([(0, 1), (0, 1), (1, 2), (1, 2), (2, 3), (2, 3), (3, 0), (3, 0)])]
     for G in graphs:
-        net = sm.flat_network(G)
+        net = sn.flat_network(G)
         for full in (False, True):
-            plain = sm.geometric_structure(net, G, full=full)
-            sym = sm.geometric_structure(net, G, full=full, symmetric=True)
-            netp = sm.geometric_structure(net, G, full=full, dense_max_n=0)
-            assert list(plain) == list(sym) == list(netp) == sm.adjacent_pairs(G, full=full)
+            plain = sn.geometric_structure(net, G, full=full)
+            sym = sn.geometric_structure(net, G, full=full, symmetric=True)
+            netp = sn.geometric_structure(net, G, full=full, dense_max_n=0)
+            assert list(plain) == list(sym) == list(netp) == sn.adjacent_pairs(G, full=full)
             for k in plain:
                 for other in (sym[k], netp[k]):
                     assert np.allclose(plain[k]["shape_shape"], other["shape_shape"], atol=1e-10)
                     assert abs(plain[k]["volume_volume"] - other["volume_volume"]) < 1e-10
-        sh = sm.geometric_structure(net, G, quantity="shape")
+        sh = sn.geometric_structure(net, G, quantity="shape")
         assert all(abs(sh[k] - plain_v["shape_shape"][0]) < 1e-12
-                   for k, plain_v in sm.geometric_structure(net, G).items())
+                   for k, plain_v in sn.geometric_structure(net, G).items())
     try:
-        sm.geometric_structure_from_graph(nx.complete_graph(5), quantity="area")
+        sn.geometric_structure_from_graph(nx.complete_graph(5), quantity="area")
     except ValueError:
         pass
     else:
@@ -1032,27 +1032,27 @@ def test_geometry_pipelines_agree():
 
 def test_dihedral_correlation_matches_direct_computation():
     G = nx.random_regular_graph(4, 10, seed=11)
-    net = sm.flat_network(G)
-    psi = sm.contract_state(net)
-    slots = sm.link_slots(G)
+    net = sn.flat_network(G)
+    psi = sn.contract_state(net)
+    slots = sn.link_slots(G)
     v, w = 2, 7
     ev, fw = slots[v][:2], slots[w][1:3]
-    got = sm.dihedral_correlation(net, G, v, ev, w, fw)
+    got = sn.dihedral_correlation(net, G, v, ev, w, fw)
     # direct: operators on the two qubits, in the row order of rho_from_state (sorted nodes)
-    a_op = sm.cos_dihedral_operator(0, 1)
-    b_op = sm.cos_dihedral_operator(1, 2)
-    rho = sm.rho_from_state(psi, [v, w])
+    a_op = sn.cos_dihedral_operator(0, 1)
+    b_op = sn.cos_dihedral_operator(1, 2)
+    rho = sn.rho_from_state(psi, [v, w])
     rho = rho / np.trace(rho).real
     ra = np.einsum('ijkj->ik', rho.reshape(2, 2, 2, 2))
     rb = np.einsum('ijil->jl', rho.reshape(2, 2, 2, 2))
     direct = (np.trace(rho @ np.kron(a_op, b_op)).real
               - np.trace(ra @ a_op).real * np.trace(rb @ b_op).real)
     assert abs(got - direct) < 1e-12
-    assert abs(sm.dihedral_correlation(net, G, w, fw, v, ev) - got) < 1e-12       # swap nodes
-    assert abs(sm.dihedral_correlation(net, G, v, ev, w, fw, dense_max_n=0) - got) < 1e-10
+    assert abs(sn.dihedral_correlation(net, G, w, fw, v, ev) - got) < 1e-12       # swap nodes
+    assert abs(sn.dihedral_correlation(net, G, v, ev, w, fw, dense_max_n=0) - got) < 1e-10
     for bad in ((v, (ev[0], fw[0]), w, fw), (v, ev, v, ev)):
         try:
-            sm.dihedral_correlation(net, G, *bad)
+            sn.dihedral_correlation(net, G, *bad)
         except ValueError:
             pass
         else:
@@ -1060,7 +1060,7 @@ def test_dihedral_correlation_matches_direct_computation():
     # across a two-link cut the state factorises: no geometric correlation
     H = nx.Graph()
     H.add_edges_from([e for e in _k5_minus_edge(0) + _k5_minus_edge(5)] + [(0, 5), (1, 6)])
-    gs = sm.geometric_structure_from_graph(H, full=True)
+    gs = sn.geometric_structure_from_graph(H, full=True)
     for (a, b), x in gs.items():
         if (a < 5) != (b < 5):
             assert max(x["shape_shape"]) < 1e-12 and x["volume_volume"] < 1e-12
@@ -1077,31 +1077,31 @@ def _tiles_state():
 
 def test_concurrence_lower_bound_known_states():
     bell = np.array([0, 1, -1, 0]) / np.sqrt(2)
-    p = sm.concurrence_lower_bound_from_rho(np.outer(bell, bell), [0], return_parts=True)
+    p = sn.concurrence_lower_bound_from_rho(np.outer(bell, bell), [0], return_parts=True)
     assert abs(p["bound"] - 1) < 1e-12 and abs(p["ppt_norm"] - 2) < 1e-12
     assert abs(p["realignment_norm"] - 2) < 1e-12
-    assert sm.concurrence_lower_bound_from_rho(np.eye(4) / 4, [1]) == 0.0
+    assert sn.concurrence_lower_bound_from_rho(np.eye(4) / 4, [1]) == 0.0
     rng = np.random.default_rng(4)
     for _ in range(50):
         A = rng.normal(size=(4, rng.integers(1, 5))) + 1j * rng.normal(size=(4, 1))
         rho = A @ A.conj().T
-        b = sm.concurrence_lower_bound_from_rho(rho, [0])
-        assert b <= sm.concurrence_from_rho(rho) + 1e-12            # a lower bound
+        b = sn.concurrence_lower_bound_from_rho(rho, [0])
+        assert b <= sn.concurrence_from_rho(rho) + 1e-12            # a lower bound
         # pure 1 + 2 qubits: bound <= exact I-concurrence
         v = rng.normal(size=8) + 1j * rng.normal(size=8)
         r8 = np.outer(v, v.conj())
-        exact = sm.i_concurrence_from_rho(sm.reduce_rho(r8 / np.trace(r8).real, [0], n_sites=3))
-        assert sm.concurrence_lower_bound_from_rho(r8, [0]) <= exact + 1e-12
+        exact = sn.i_concurrence_from_rho(sn.reduce_rho(r8 / np.trace(r8).real, [0], n_sites=3))
+        assert sn.concurrence_lower_bound_from_rho(r8, [0]) <= exact + 1e-12
         # positions reorder the qubits: A = {1} of 3 qubits equals dims on a permuted state
         t = (r8 / np.trace(r8).real).reshape((2,) * 6).transpose(1, 0, 2, 4, 3, 5).reshape(8, 8)
-        assert abs(sm.concurrence_lower_bound_from_rho(r8, [1])
-                   - sm.concurrence_lower_bound_from_rho(t, dims=(2, 4))) < 1e-12
-    tiles = sm.concurrence_lower_bound_from_rho(_tiles_state(), dims=(3, 3), return_parts=True)
+        assert abs(sn.concurrence_lower_bound_from_rho(r8, [1])
+                   - sn.concurrence_lower_bound_from_rho(t, dims=(2, 4))) < 1e-12
+    tiles = sn.concurrence_lower_bound_from_rho(_tiles_state(), dims=(3, 3), return_parts=True)
     assert abs(tiles["ppt_norm"] - 1) < 1e-12                       # PPT: invisible to E_N
     assert tiles["realignment_norm"] > 1.08 and tiles["bound"] > 0.05
     for bad in (dict(positions=[]), dict(positions=[0, 1]), dict()):
         try:
-            sm.concurrence_lower_bound_from_rho(np.eye(4) / 4, **bad)
+            sn.concurrence_lower_bound_from_rho(np.eye(4) / 4, **bad)
         except ValueError:
             pass
         else:
@@ -1110,30 +1110,30 @@ def test_concurrence_lower_bound_known_states():
 
 def test_i_concurrence_and_region_bound_on_graphs():
     G = nx.complete_graph(5)
-    net = sm.flat_network(G)
-    psi = sm.contract_state(net)
-    assert abs(sm.i_concurrence(net, [0]) - 1) < 1e-12               # S(v) = 1 bit
+    net = sn.flat_network(G)
+    psi = sn.contract_state(net)
+    assert abs(sn.i_concurrence(net, [0]) - 1) < 1e-12               # S(v) = 1 bit
     for A in ([0], [0, 1], [1, 3]):
-        c = sm.i_concurrence(net, A)
-        assert abs(c - sm.i_concurrence_from_state(psi, A)) < 1e-12
-        rho = sm.rho_from_state(psi, A)
+        c = sn.i_concurrence(net, A)
+        assert abs(c - sn.i_concurrence_from_state(psi, A)) < 1e-12
+        rho = sn.rho_from_state(psi, A)
         purity = np.real(np.trace(rho @ rho)) / np.real(np.trace(rho)) ** 2
         assert abs(c - np.sqrt(2 * (1 - purity))) < 1e-12
         comp = [v for v in range(5) if v not in A]                      # same from either side
-        assert abs(c - sm.i_concurrence_from_state(psi, comp)) < 1e-12
+        assert abs(c - sn.i_concurrence_from_state(psi, comp)) < 1e-12
     W = nx.circulant_graph(12, [1, 5])
     regs = [[0, 6], [1, 7], [3, 9]]
-    b, _ = sm.region_structure_from_graph(W, regs, quantity="concurrence_bound", entropies=False)
-    b0, _ = sm.region_structure_from_graph(W, regs, quantity="concurrence_bound", entropies=False,
+    b, _ = sn.region_structure_from_graph(W, regs, quantity="concurrence_bound", entropies=False)
+    b0, _ = sn.region_structure_from_graph(W, regs, quantity="concurrence_bound", entropies=False,
                                            dense_max_n=0)
-    psiW = sm.contract_state(sm.flat_network(W))
+    psiW = sn.contract_state(sn.flat_network(W))
     for (i, j), v in b.items():
         keep = sorted(regs[i] + regs[j])
-        direct = sm.concurrence_lower_bound_from_rho(sm.rho_from_state(psiW, keep),
+        direct = sn.concurrence_lower_bound_from_rho(sn.rho_from_state(psiW, keep),
                                                      [keep.index(x) for x in regs[i]])
         assert abs(v - direct) < 1e-12 and abs(v - b0[(i, j)]) < 1e-10
     # E_N > 0 means ||rho^T_A|| > 1, so the bound must then be positive too
-    en, _ = sm.region_structure_from_graph(W, regs, entropies=False)
+    en, _ = sn.region_structure_from_graph(W, regs, entropies=False)
     assert any(x > 1e-10 for x in en.values())
     for k in b:
         if en[k] > 1e-10:

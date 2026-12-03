@@ -24,9 +24,9 @@ Usage example:
 
 ```python
 import networkx as nx
-import spinnet as sm
+import spinnet as sn
 
-spec = sm.build_circuit(nx.complete_graph(5))
+spec = sn.build_circuit(nx.complete_graph(5))
 spec["n_wires"]                                    # 12
 "".join(spec["types"][node] for node in spec["order"])   # 'ABCDE'
 ```
