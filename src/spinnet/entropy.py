@@ -119,9 +119,17 @@ def _rho_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize,
         return lambda nodes: rho_from_state(psi, list(nodes))
     if optimize is None:
         optimize = get_path_optimizer()
-    return lambda nodes: partial_trace(net, list(nodes), optimize=optimize,
-                                       ask_before_contract=ask_before_contract,
-                                       progbar=progbar)
+    # A network with holonomies is checked for a vanishing state on the first
+    # RDM only (one extra contraction); flat networks are never checked.
+    checked = [False]
+
+    def rho(nodes):
+        r = partial_trace(net, list(nodes), optimize=optimize,
+                          ask_before_contract=ask_before_contract,
+                          progbar=progbar, check=not checked[0])
+        checked[0] = True
+        return r
+    return rho
 
 
 def _entropy_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize, ask_before_contract: bool = False, progbar: bool = False):

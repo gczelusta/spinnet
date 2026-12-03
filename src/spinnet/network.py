@@ -16,12 +16,24 @@ many links join them (`adjacent_pairs`).
 """
 
 import re
+import warnings
 
 import networkx as nx
 import numpy as np
 import quimb.tensor as qtn
 
 from .tensors import get_iota, singlet
+
+#: Tag of the link tensors whose state is not the (plus or minus) singlet, i.e.
+#: links carrying a non-trivial holonomy. Tags survive `full_simplify` as a
+#: union, so a network is flat exactly when no tensor carries this tag.
+HOLONOMY_TAG = 'holonomy'
+
+#: A state whose norm is below this fraction of the norm of its flat counterpart
+#: (same graph and slots, every link the singlet) is treated as vanishing. Flat
+#: states never vanish, and for random holonomies the ratio stays O(0.1) at
+#: N ~ 20, decaying only slowly with N; a vanishing state gives round-off, ~1e-16.
+VANISHING_TOL = 1e-10
 
 
 def index_sort_key(ix: str) -> tuple:
@@ -110,6 +122,11 @@ def get_network(link_states: list[np.ndarray], pairs: list[tuple[int, int]],
             len(link_states)//2 (closed 4-regular network).
     Returns:
         qtn.TensorNetwork: Tensor network for |Psi>, open indices k0..k{N-1}.
+
+    Link states other than plus or minus the singlet are tagged HOLONOMY_TAG:
+    such networks are checked for a vanishing state when contracted, and the
+    symmetry-reduced functions warn about them (their reduction assumes the
+    flat state). For holonomies on the links of a graph use holonomy_network.
     '''
     if N is None:
         N = len(link_states) // 2
@@ -117,9 +134,12 @@ def get_network(link_states: list[np.ndarray], pairs: list[tuple[int, int]],
                         inds=['k' + str(i), 'm' + str(i) + '_1', 'm' + str(i) + '_2',
                               'm' + str(i) + '_3', 'm' + str(i) + '_4'],
                         tags=[str(i), 'i']) for i in range(N)]
+    sing = singlet()
     ghs = [qtn.Tensor(data=link_states[i],
                       inds=['g' + str(i) + '_1', 'g' + str(i) + '_2'],
-                      tags=['gh']) for i in range(len(link_states))]
+                      tags=['gh'] if _is_flat_link(link_states[i], sing)
+                      else ['gh', HOLONOMY_TAG])
+           for i in range(len(link_states))]
     for i, (p, q) in enumerate(pairs):
         qtn.connect(iotas[p // 4], ghs[i], p % 4 + 1, 0)
         qtn.connect(iotas[q // 4], ghs[i], q % 4 + 1, 1)
@@ -127,6 +147,119 @@ def get_network(link_states: list[np.ndarray], pairs: list[tuple[int, int]],
     if simplify:
         tn.full_simplify_()
     return tn
+
+
+def _is_flat_link(link_state, sing) -> bool:
+    '''True if a link state is plus or minus the singlet (a flat link).'''
+    a = np.asarray(link_state)
+    if a.shape != sing.shape:
+        return False
+    return bool(np.allclose(a, sing, atol=1e-12) or np.allclose(a, -sing, atol=1e-12))
+
+
+def _has_holonomies(net: qtn.TensorNetwork) -> bool:
+    '''True if some link of the network carries a non-trivial holonomy.'''
+    return HOLONOMY_TAG in net.tags
+
+
+def _flat_counterpart(net: qtn.TensorNetwork):
+    '''
+    Copy of `net` with every link state replaced by the singlet: the flat state
+    on the same graph and slots, used as the norm scale of the vanishing check.
+    None if the link tensors are no longer separate (a simplified network).
+    '''
+    links = [t for t in net if 'gh' in t.tags]
+    if not links or any(t.shape != (2, 2) or 'i' in t.tags for t in links):
+        return None
+    flat = net.copy()
+    sing = singlet()
+    for t in flat:
+        if 'gh' in t.tags:
+            t.modify(data=sing.astype(np.result_type(t.dtype, sing.dtype)),
+                     tags=['gh'])
+    return flat
+
+
+def _check_nonvanishing(net: qtn.TensorNetwork, norm2: float, optimize=None) -> None:
+    '''
+    Raise ValueError if the state of a network with holonomies vanishes.
+
+    `norm2` is <Psi|Psi>, already known to the caller (the trace of an RDM or
+    the norm of a contracted state). It is compared with the norm of the flat
+    counterpart of the network (one extra contraction); flat networks are never
+    checked, because a flat state never vanishes.
+    '''
+    if not _has_holonomies(net):
+        return
+    flat = _flat_counterpart(net)
+    if flat is None:
+        warnings.warn("cannot check whether this state vanishes: the link "
+                      "tensors of the network were simplified away; build it "
+                      "with holonomy_network(..., simplify=True), which checks "
+                      "before simplifying", UserWarning, stacklevel=3)
+        return
+    ref2 = float(np.real(np.trace(partial_trace(flat, [0], optimize=optimize,
+                                                check=False))))
+    if not np.real(norm2) > VANISHING_TOL ** 2 * ref2:
+        ratio = np.sqrt(max(float(np.real(norm2)), 0.0) / ref2)
+        raise ValueError(
+            f"the state vanishes (|Psi| / |Psi_flat| = {ratio:.1e}): this "
+            "holonomy assignment defines no state")
+
+
+def _resolve_holonomies(G: nx.Graph, holonomies: dict, links: list) -> list:
+    '''
+    The holonomy of every oriented link in `links`, or None for the identity.
+
+    Keys follow the convention of build_circuit: (u, v) or, for a MultiGraph,
+    (u, v, key) is the link oriented from u to v, and its holonomy acts on the
+    leg at v. A key given in the opposite orientation contributes the inverse
+    h^dagger. A bare (u, v) key may be used for a pair joined by a single link.
+
+    Args:
+        G (nx.Graph or nx.MultiGraph): the graph.
+        holonomies (dict or None): {key: 2x2 unitary}.
+        links (list of tuple): oriented links (u, v) or (u, v, key).
+
+    Returns:
+        list: one 2x2 complex array or None per link, aligned with `links`.
+
+    Raises:
+        ValueError: for a key that matches no link, a bare key on parallel
+            links, or a value that is not a 2x2 unitary matrix.
+    '''
+    if not holonomies:
+        return [None] * len(links)
+    used = set()
+    out = []
+    for e in links:
+        a, b, rest = e[0], e[1], tuple(e[2:])
+        h = None
+        for key, inverse in (((a, b) + rest, False), ((b, a) + rest, True)):
+            if rest and key in holonomies:
+                h, used = (holonomies[key], inverse), used | {key}
+                break
+        if h is None:
+            for key, inverse in (((a, b), False), ((b, a), True)):
+                if key in holonomies:
+                    if G.number_of_edges(a, b) > 1:
+                        raise ValueError(
+                            f"holonomy given for {key} but there are "
+                            f"{G.number_of_edges(a, b)} links between them; "
+                            "key parallel links as (u, v, key)")
+                    h, used = (holonomies[key], inverse), used | {key}
+                    break
+        if h is None:
+            out.append(None)
+            continue
+        m = np.asarray(h[0], dtype=complex)
+        if m.shape != (2, 2) or not np.allclose(m @ m.conj().T, np.eye(2), atol=1e-10):
+            raise ValueError(f"holonomy of link {e} must be a 2x2 unitary matrix")
+        out.append(m.conj().T if h[1] else m)
+    unknown = [k for k in holonomies if k not in used]
+    if unknown:
+        raise ValueError(f"holonomies given for links not in the graph: {unknown}")
+    return out
 
 
 def check_four_valent(G: nx.Graph) -> None:
@@ -182,6 +315,7 @@ def flat_network(G: nx.Graph, simplify: bool = False) -> qtn.TensorNetwork:
     '''
     Tensor network of the FLAT state (j=1/2, trivial holonomy) on the graph G:
     every link carries the singlet, every node the 4-valent j=1/2 iota.
+    For non-trivial holonomies use holonomy_network.
 
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
@@ -194,6 +328,62 @@ def flat_network(G: nx.Graph, simplify: bool = False) -> qtn.TensorNetwork:
     pairs = edges_to_pairs(G.edges())
     link_states = [singlet() for _ in range(len(pairs))]
     return get_network(link_states, pairs, get_iota(), N=G.number_of_nodes(), simplify=simplify)
+
+
+def holonomy_network(G: nx.Graph, holonomies: dict = None,
+                     simplify: bool = False, optimize=None) -> qtn.TensorNetwork:
+    '''
+    Tensor network of the j=1/2 state on G with SU(2) holonomies on its links.
+
+    The link oriented u -> v carries the matrix singlet @ h.T, i.e. the singlet
+    with the holonomy h acting on the leg at v; links without a holonomy carry
+    the singlet, so holonomies=None gives the flat state (as flat_network).
+    Slots follow edges_to_pairs(G.edges()), as in flat_network.
+
+    Gauge transformations h -> g_v h g_u^{-1} leave the state unchanged; they
+    can set the holonomies on a spanning tree to the identity, leaving N+1 of
+    the 2N links with holonomies. A holonomy on a single link (identity on all
+    others) only multiplies the state by tr(h)/2, and the state vanishes when
+    tr(h) = 0. The symmetry-reduced functions assume the flat state and warn
+    for networks with holonomies: use the plain functions for them.
+
+    Args:
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
+            0..N-1; parallel links and self-loops are allowed.
+        holonomies (dict): {(u, v): 2x2 unitary} for the link oriented u -> v,
+            or (u, v, key) for a MultiGraph; a key given as (v, u) contributes
+            the inverse h^dagger. Same convention as build_circuit.
+        simplify (bool): simplify the network. The vanishing check below then
+            runs here, before simplification merges the link tensors.
+        optimize: contraction path for that check (default greedy).
+
+    Returns:
+        qtn.TensorNetwork: network for |Psi>, open indices k0..k{N-1}.
+
+    Raises:
+        ValueError: for invalid holonomy keys or values (see build_circuit), or,
+            with simplify=True, if the state vanishes. Without simplify the
+            vanishing check runs when the network is first contracted.
+
+    Usage example:
+        >>> G = nx.complete_graph(5)
+        >>> h = np.array([[np.cos(0.7), -1j * np.sin(0.7)],
+        ...               [-1j * np.sin(0.7), np.cos(0.7)]])
+        >>> net = holonomy_network(G, {e: h for e in G.edges()})
+    '''
+    check_four_valent(G)
+    edges = list(G.edges(keys=True)) if G.is_multigraph() else list(G.edges())
+    hols = _resolve_holonomies(G, holonomies, edges)
+    pairs = edges_to_pairs(G.edges())
+    sing = singlet()
+    link_states = [sing if h is None else sing @ h.T for h in hols]
+    net = get_network(link_states, pairs, get_iota(), N=G.number_of_nodes())
+    if simplify:
+        if _has_holonomies(net):
+            norm2 = np.trace(partial_trace(net, [0], optimize=optimize, check=False))
+            _check_nonvanishing(net, norm2, optimize=optimize)
+        net.full_simplify_()
+    return net
 
 
 def get_path_optimizer():
@@ -217,7 +407,7 @@ def get_path_optimizer():
     return 'greedy'
 
 
-def contract_state(net: qtn.TensorNetwork) -> qtn.Tensor:
+def contract_state(net: qtn.TensorNetwork, check: bool = True) -> qtn.Tensor:
     '''
     Contract |Psi> ONCE into a single normalised dense Tensor over the outer
     indices k0..k_{N-1} (and any boundary legs). O(2^N) memory -- for small/
@@ -225,9 +415,15 @@ def contract_state(net: qtn.TensorNetwork) -> qtn.Tensor:
     two-tensor trace against it. Re-using this single contraction is dramatically
     faster than re-contracting the doubled network per RDM, so it is the default
     path below the dense cutoff (see entropy.mutual_information_structure).
+
+    For a network with holonomies (check=True) a vanishing state raises
+    ValueError instead of normalising round-off noise; see holonomy_network.
     '''
     psi = net ^ ...
-    psi = psi / (psi.H @ psi) ** 0.5
+    norm2 = psi.H @ psi
+    if check:
+        _check_nonvanishing(net, norm2)
+    psi = psi / norm2 ** 0.5
     return psi
 
 
@@ -314,13 +510,15 @@ def get_state_tensor(network: qtn.TensorNetwork, normalize: bool = True) -> np.n
     state = (network ^ ...).to_dense(nodes)
     if normalize:
         dot = (state.conj() * state).sum()
+        _check_nonvanishing(network, dot)
         state = state / np.sqrt(np.real(dot))
     return state
 
 
 def partial_trace(net: qtn.TensorNetwork, keep: list[int],
                   keep_boundary: list[int] = None, optimize=None,
-                  ask_before_contract: bool = False, progbar: bool = False) -> np.ndarray:
+                  ask_before_contract: bool = False, progbar: bool = False,
+                  check: bool = True) -> np.ndarray:
     '''
     Reduced density matrix of the kept subsystems, contracted DIRECTLY from the
     network |Psi> -- the full 2^N state vector is never built. The cost is set by
@@ -338,6 +536,9 @@ def partial_trace(net: qtn.TensorNetwork, keep: list[int],
         keep_boundary (list[int]): open boundary-link indices m{i}_4 to keep (if any).
         optimize (str or cotengra optimizer): contraction path
             (default: get_path_optimizer()).
+        check (bool): for a network with holonomies, raise ValueError if the
+            state vanishes (one extra contraction of its flat counterpart).
+            Flat networks are never checked.
 
     Returns:
         np.ndarray: reduced density matrix, un-normalised (trace = <Psi|Psi>).
@@ -376,4 +577,7 @@ def partial_trace(net: qtn.TensorNetwork, keep: list[int],
     rho = qtn.Tensor(data, inds=out)
 
     # rho = (net & bra).contract(optimize=optimize, output_inds=row + col)
-    return rho.to_dense(row, col)
+    rho = rho.to_dense(row, col)
+    if check:
+        _check_nonvanishing(net, np.trace(rho), optimize=optimize)
+    return rho

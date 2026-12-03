@@ -23,8 +23,15 @@ and globally:
     oriented volume, node expectations and pair invariants of K5 against their
     exact values (1/3; 2/7, 2/7, 1/7), a slot-specific dihedral covariance, and
     on W(6,2) plain vs symmetric and independence of the edge order;
-  * the quantum-circuit compiler on K5 (needs the `circuits` extra);
-  * the symbolic engine's Wigner 4j intertwiner (needs the `engine` extra).
+  * holonomies on the network path: the K5 state with the same holonomy on
+    every link (dense vs network path; the symmetry reduction does not apply
+    and warns), invariance under random gauge transformations, gauge fixing on
+    a spanning tree (N+1 holonomies remain), a holonomy on a single link
+    (rescales the state by tr(h)/2), and detection of a vanishing state;
+  * the quantum-circuit compiler on K5, without and with holonomies (needs the
+    `circuits` extra);
+  * the symbolic engine's Wigner 4j intertwiner and its spin-1/2 states with
+    complex holonomies (needs the `engine` extra).
 
 Numbers are printed rounded (MI to 1e-6 bits) and agreement checks as PASS/FAIL
 against a 1e-10 tolerance, so the report is identical across machines and BLAS
@@ -37,6 +44,7 @@ import os
 import sys
 import tempfile
 import time
+import warnings
 
 import networkx as nx
 import numpy as np
@@ -211,6 +219,87 @@ def run_geometry() -> None:
         f"{verdict(geo_diff(full, sn.geometric_structure_from_graph(H, full=True)))}")
 
 
+def su2(rng) -> np.ndarray:
+    """A random SU(2) matrix [[a, -b*], [b, a*]] (deterministic for a seeded rng)."""
+    a, b = rng.normal(size=2) + 1j * rng.normal(size=2)
+    nrm = np.sqrt(abs(a) ** 2 + abs(b) ** 2)
+    a, b = a / nrm, b / nrm
+    return np.array([[a, -np.conj(b)], [b, np.conj(a)]])
+
+
+def rx(t: float) -> np.ndarray:
+    """exp(-i t sigma_x)"""
+    return np.array([[np.cos(t), -1j * np.sin(t)], [-1j * np.sin(t), np.cos(t)]])
+
+
+def overlap_err(a, b) -> float:
+    """1 - |<a|b>| for the normalised states of two networks."""
+    u = sn.get_state_tensor(a).ravel()
+    v = sn.get_state_tensor(b).ravel()
+    return abs(1 - abs(np.vdot(u, v)))
+
+
+def run_holonomies() -> None:
+    out("== Holonomies on the network path (link u->v carries singlet @ h.T)")
+    G = nx.complete_graph(5)
+    net = sn.holonomy_network(G, {e: rx(0.7) for e in G.edges()})
+    mi = sn.mutual_information_structure(net, G)
+    cycle = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 4)]
+    other = [e for e in mi if e not in cycle]
+    out(f"   K5, h = exp(-0.7 i sigma_x) on every link: edge MI {summary(mi)}")
+    out(f"   cycle 0-1-2-3-4-0 {clean(min(mi[e] for e in cycle)):.6f}..{clean(max(mi[e] for e in cycle)):.6f}, "
+        f"other edges {clean(min(mi[e] for e in other)):.6f}..{clean(max(mi[e] for e in other)):.6f}")
+    full = sn.mutual_information_structure(net, G, full=True)
+    full_net = sn.mutual_information_structure(net, G, full=True, dense_max_n=0)
+    out(f"   dense vs network path (all pairs)   {verdict(max_diff(full, full_net))}")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        mi_sym = sn.mutual_information_structure_symmetric(net, G)
+    warned = any("symmetry reduction" in str(w.message) for w in caught)
+    out(f"   symmetry reduction (bare-graph automorphisms) is off by "
+        f"{clean(max_diff(mi, mi_sym)):.6f} bits; warning issued: {warned}")
+
+    rng = np.random.default_rng(2024)
+    W = nx.circulant_graph(12, [1, 5])
+    hol = {e: su2(rng) for e in W.edges()}
+    g = [su2(rng) for _ in W]
+    gauged = {(u, v): g[v] @ h @ g[u].conj().T for (u, v), h in hol.items()}
+    net_w = sn.holonomy_network(W, hol)
+    out(f"   W(6,2), random SU(2) holonomies: edge MI "
+        f"{summary(sn.mutual_information_structure(net_w, W))}")
+    out(f"   W(6,2) state invariant under a random gauge transformation   "
+        f"{verdict(overlap_err(net_w, sn.holonomy_network(W, gauged)))}")
+    # gauge fixing: make the holonomies of a spanning tree trivial
+    h2 = {}
+    for (u, v), m in hol.items():
+        h2[(u, v)], h2[(v, u)] = m, m.conj().T       # v -> u carries the inverse
+    gt = {0: np.eye(2, dtype=complex)}
+    for u, v in nx.bfs_edges(nx.minimum_spanning_tree(W), 0):
+        gt[v] = gt[u] @ h2[(u, v)].conj().T          # g_v h_{u->v} g_u^-1 = 1
+    fixed = {(u, v): gt[v] @ m @ gt[u].conj().T for (u, v), m in hol.items()}
+    fixed = {e: m for e, m in fixed.items() if not np.allclose(m, np.eye(2))}
+    out(f"   W(6,2) gauge-fixed to the identity on a spanning tree: holonomies left "
+        f"on {len(fixed)} of {W.number_of_edges()} links (N+1), same state   "
+        f"{verdict(overlap_err(net_w, sn.holonomy_network(W, fixed)))}")
+    h1 = su2(rng)
+    a = sn.get_state_tensor(sn.holonomy_network(G, {(0, 1): h1}), normalize=False)
+    f = sn.get_state_tensor(sn.flat_network(G), normalize=False)
+    out(f"   K5 holonomy on a single link multiplies the state by tr(h)/2   "
+        f"{verdict(np.abs(a - np.trace(h1) / 2 * f).max() / np.abs(f).max())}")
+
+    D = nx.MultiGraph([(0, 1)] * 4)
+    dead = sn.holonomy_network(D, {(0, 1, 0): np.diag([1j, -1j])})
+    detected = []
+    for dmax in (27, 0):
+        try:
+            sn.mutual_information_structure(dead, D, dense_max_n=dmax)
+            detected.append(False)
+        except ValueError:
+            detected.append(True)
+    out(f"   dipole with i sigma_z on one link: vanishing state detected on the "
+        f"dense path {detected[0]}, network path {detected[1]}")
+
+
 def run_circuits() -> None:
     out("== Quantum-circuit compiler on K5")
     G = nx.complete_graph(5)
@@ -234,6 +323,16 @@ def run_circuits() -> None:
     mi_c = {e: ent[(e[0],)] + ent[(e[1],)] - ent[e] for e in G.edges()}
     out(f"   postselection probability p = {p:.6f}")
     out(f"   circuit MI vs tensor-network MI {verdict(max_diff(mi_c, sn.mi_from_graph(G)))}")
+    rng = np.random.default_rng(2025)
+    hol = {e: su2(rng) for e in G.edges()}
+    v = sn.circuit_state(G, order=order, holonomies=hol)
+    t = qtn.Tensor(v, inds=[f"k{i}" for i in range(5)])
+    ent = {k: sn.entropy_from_state(t, list(k)) for k in
+           [(v_,) for v_ in range(5)] + [tuple(e) for e in G.edges()]}
+    mi_h = {e: ent[(e[0],)] + ent[(e[1],)] - ent[e] for e in G.edges()}
+    mi_n = sn.mutual_information_structure(sn.holonomy_network(G, hol), G)
+    out(f"   with random SU(2) holonomies: circuit MI vs holonomy_network MI "
+        f"{verdict(max_diff(mi_h, mi_n))}")
 
 
 def run_engine() -> None:
@@ -256,6 +355,26 @@ def run_engine() -> None:
     out(f"   K5 edge MI with the engine's iota vs bundled iota "
         f"{verdict(max_diff(mi_e, sn.mi_from_graph(G)))}")
 
+    from sympy import I
+
+    from spinnet.engine import Holonomy, SpinNetwork
+    j = Rational(1, 2)
+    params = [(Rational(3, 5), Rational(4, 5) * I), (Rational(5, 13), Rational(12, 13)),
+              (Rational(3, 5) * I, Rational(4, 5))]
+    edges = list(G.edges())
+    ab = {e: params[i % 3] for i, e in enumerate(edges)}
+    psi = np.asarray(SpinNetwork(edges, [j] * len(edges),
+                                 [Holonomy(j, *ab[e]) for e in edges]).state_vector(),
+                     dtype=complex).ravel()
+    psi = psi / np.linalg.norm(psi)
+
+    def mat(a, b):
+        a, b = complex(a), complex(b)
+        return np.array([[a, -np.conj(b)], [b, np.conj(a)]])
+    v = sn.get_state_tensor(sn.holonomy_network(G, {e: mat(*ab[e]) for e in edges})).ravel()
+    out(f"   K5 with complex holonomies: engine state vs holonomy_network state "
+        f"{verdict(abs(1 - abs(np.vdot(psi, v))))}")
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -270,6 +389,7 @@ def main() -> int:
         run_graph(name, G)
     run_rdms()
     run_geometry()
+    run_holonomies()
     run_circuits()
     run_engine()
     print(f"total time: {time.perf_counter() - t0:.1f} s", file=sys.stderr)

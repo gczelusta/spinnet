@@ -1,9 +1,12 @@
 """
-spinnet: exact quantum-information and quantum-geometry structure of flat
+spinnet: exact quantum-information and quantum-geometry structure of
 spin-network states (intertwiner mutual information, entanglement, geometry).
 
-Flat sector of loop quantum gravity: closed 4-valent graphs, all links
-in the fundamental j=1/2 representation with trivial holonomy. Each node is a
+Closed 4-valent graphs with all links in the fundamental j=1/2 representation.
+The flat state (trivial holonomy) is built by flat_network and used by the
+*_from_graph wrappers; holonomy_network puts SU(2) holonomies on the links, and
+every function taking a network accepts it (the symmetry-reduced ones assume
+the flat state and warn otherwise). Each node is a
 qubit (2-dimensional intertwiner space); the package computes the gauge-
 invariant intertwiner MI between nodes, exactly, by tensor-network contraction,
 with an optional automorphism-orbit reduction that computes one reduced density
@@ -22,7 +25,7 @@ Quick start:
     mi = sn.mi_from_graph_symmetric(G)        # edge MI, orbit-reduced
     mi_full = sn.mi_from_graph(G, full=True)  # all pairs, plain scan
 
-The general engine for arbitrary spins/holonomies (requires sympy) lives in
+The general engine for arbitrary spins (requires sympy) lives in
 `spinnet.engine` and is not imported by default. `spinnet.circuits`
 compiles the same states into quantum circuits; its gate blocks
 (`spinnet.blocks`) need PennyLane and are imported only when used.
@@ -44,7 +47,7 @@ from .entropy import (entropy, entropy_from_rho, entropy_from_state,
                       mi_from_graph, mutual_info,
                       mutual_information_structure)
 from .network import (adjacent_pairs, check_four_valent, contract_state,
-                      edges_to_pairs, flat_network, is_simple,
+                      edges_to_pairs, flat_network, holonomy_network, is_simple,
                       get_network, get_path_optimizer, get_state_tensor,
                       pairs_to_edges, partial_trace, reduce_rho,
                       rho_from_state)
@@ -69,6 +72,7 @@ __version__ = "0.1.0"
 __all__ = [
     "get_iota", "singlet",
     "edges_to_pairs", "pairs_to_edges", "get_network", "flat_network",
+    "holonomy_network",
     "adjacent_pairs", "check_four_valent", "is_simple",
     "contract_state", "get_state_tensor", "partial_trace", "get_path_optimizer",
     "rho_from_state", "reduce_rho",

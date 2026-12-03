@@ -60,7 +60,7 @@ from .entropy import _rho_fn, entropy_from_rho
 from .network import (adjacent_pairs, flat_network, get_path_optimizer, partial_trace,
                       reduce_rho, rho_from_state)
 from .rdms import orbit_map
-from .symmetry import _autgrp, pair_orbit_reps
+from .symmetry import _autgrp, _warn_if_holonomies, pair_orbit_reps
 
 _YY = np.array([[0, 0, 0, -1],
                 [0, 0, 1, 0],
@@ -161,7 +161,8 @@ def pair_structure(net: qtn.TensorNetwork, G: nx.Graph,
             value, e.g. a dict, which is returned as is).
         full (bool): all node pairs instead of adjacent pairs.
         symmetric (bool): contract one RDM per pair orbit of Aut(G) and
-            broadcast its value. Automorphism-related pairs have RDMs related
+            broadcast its value. Valid for the flat state; warns for a
+            network with holonomies (use symmetric=False for it). Automorphism-related pairs have RDMs related
             by local unitaries, namely the permutations of leg slots induced
             on each node qubit (symmetry.mutual_information_structure_symmetric).
             Exact if `quantity` is invariant under those: any local-unitary
@@ -190,6 +191,7 @@ def pair_structure(net: qtn.TensorNetwork, G: nx.Graph,
     if not symmetric:
         return {e: value(_canon(e)) for e in probed}
 
+    _warn_if_holonomies(net)
     generators, _ = _autgrp(G)
     canon = [_canon(e) for e in probed]
     rep = pair_orbit_reps(canon, generators)

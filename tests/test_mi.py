@@ -1140,6 +1140,218 @@ def test_i_concurrence_and_region_bound_on_graphs():
             assert b[k] > 1e-10
 
 
+
+# ---------------------------------------------------------------------------
+# Holonomies on the network path
+# ---------------------------------------------------------------------------
+
+def _su2(rng):
+    a, b = rng.normal(size=2) + 1j * rng.normal(size=2)
+    nrm = np.sqrt(abs(a) ** 2 + abs(b) ** 2)
+    a, b = a / nrm, b / nrm
+    return np.array([[a, -np.conj(b)], [b, np.conj(a)]])
+
+
+def _state(net):
+    return sn.get_state_tensor(net).ravel()
+
+
+def _same_state(u, v, tol=1e-10):
+    return abs(abs(np.vdot(u, v)) - 1) < tol
+
+
+def _rx(t):
+    """exp(-i t sigma_x)"""
+    return np.array([[np.cos(t), -1j * np.sin(t)], [-1j * np.sin(t), np.cos(t)]])
+
+
+def test_holonomy_network_conventions():
+    rng = np.random.default_rng(11)
+    G = nx.complete_graph(5)
+    flat = _state(sn.flat_network(G))
+    for hol in (None, {}, {e: np.eye(2) for e in G.edges()}):
+        assert _same_state(_state(sn.holonomy_network(G, hol)), flat)
+    assert "holonomy" not in sn.holonomy_network(G, {(0, 1): np.eye(2)}).tags
+
+    # a key in the opposite orientation contributes the inverse
+    hol = {e: _su2(rng) for e in G.edges()}
+    rev = {(v, u): h.conj().T for (u, v), h in hol.items()}
+    a = _state(sn.holonomy_network(G, hol))
+    assert _same_state(a, _state(sn.holonomy_network(G, rev)))
+    assert not _same_state(a, flat)
+
+    for bad in ({(0, 7): np.eye(2)},                  # no such link
+                {(0, 1): np.array([[1, 1], [0, 1]])},  # not unitary
+                {(0, 1): np.eye(3)}):                  # wrong shape
+        try:
+            sn.holonomy_network(G, bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"accepted {bad}")
+
+    # parallel links need (u, v, key); a bare key is rejected
+    M = _multigraph([(0, 1), (0, 1), (0, 2), (0, 3), (1, 2), (1, 3),
+                     (2, 3), (2, 4), (3, 4), (4, 4)])
+    sn.check_four_valent(M)
+    try:
+        sn.holonomy_network(M, {(0, 1): _rx(0.3)})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("bare key accepted on parallel links")
+    a = _state(sn.holonomy_network(M, {(0, 1, 1): _rx(0.3), (4, 4, 0): _rx(0.5)}))
+    b = _state(sn.holonomy_network(M, {(1, 0, 1): _rx(-0.3), (4, 4, 0): _rx(0.5)}))
+    assert _same_state(a, b)
+
+
+def test_holonomy_gauge_invariance():
+    rng = np.random.default_rng(12)
+    for G in (nx.complete_graph(5), nx.circulant_graph(12, [1, 5])):
+        edges = list(G.edges())
+        hol = {e: _su2(rng) for e in edges}
+        g = [_su2(rng) for _ in G]
+        gauged = {(u, v): g[v] @ h @ g[u].conj().T for (u, v), h in hol.items()}
+        a = _state(sn.holonomy_network(G, hol))
+        b = _state(sn.holonomy_network(G, gauged))
+        assert _same_state(a, b)
+        # gauge fixing: the transformation that sets the holonomies of a
+        # spanning tree to the identity leaves N+1 links with holonomies
+        fixed = _tree_gauge_fixed(G, hol)
+        assert len(fixed) == G.number_of_nodes() + 1
+        assert _same_state(a, _state(sn.holonomy_network(G, fixed)))
+
+    # a holonomy on a single link (identity elsewhere) multiplies the state by
+    # tr(h)/2: the cut link carries a singlet. Simple, parallel and loop links.
+    M = _multigraph([(0, 1), (0, 1), (0, 2), (0, 3), (1, 2), (1, 3),
+                     (2, 3), (2, 4), (3, 4), (4, 4)])
+    for G, e in ((nx.complete_graph(5), (0, 1)), (M, (0, 1, 1)), (M, (4, 4, 0))):
+        h = _su2(rng)
+        a = sn.get_state_tensor(sn.holonomy_network(G, {e: h}), normalize=False)
+        f = sn.get_state_tensor(sn.flat_network(G), normalize=False)
+        assert np.allclose(a, np.trace(h) / 2 * f, atol=1e-14)
+    G = nx.complete_graph(5)
+    mi = sn.mutual_information_structure(
+        sn.holonomy_network(G, {(0, 1): _su2(rng)}), G)
+    assert all(abs(v - K5_EDGE_MI) < 1e-6 for v in mi.values())
+
+
+def _tree_gauge_fixed(G, hol):
+    """Holonomies after the gauge transformation that makes a spanning tree
+    trivial; only the non-identity ones are returned."""
+    h = {}
+    for (u, v), m in hol.items():
+        h[(u, v)], h[(v, u)] = m, m.conj().T       # v -> u carries the inverse
+    g = {0: np.eye(2, dtype=complex)}
+    for u, v in nx.bfs_edges(nx.minimum_spanning_tree(G), 0):
+        g[v] = g[u] @ h[(u, v)].conj().T           # g_v h_{u->v} g_u^-1 = 1
+    fixed = {(u, v): g[v] @ m @ g[u].conj().T for (u, v), m in hol.items()}
+    return {e: m for e, m in fixed.items() if not np.allclose(m, np.eye(2))}
+
+
+def test_holonomy_network_matches_circuit():
+    try:
+        import pennylane  # noqa: F401
+    except ImportError:
+        print("  (pennylane not installed -- holonomy circuit test skipped)")
+        return
+    rng = np.random.default_rng(13)
+    G = nx.complete_graph(5)
+    # given in edge-list orientation; the circuit orients links by its own
+    # order and must apply the inverse where the two disagree
+    hol = {e: _su2(rng) for e in G.edges()}
+    pairs = list(itertools.combinations(range(5), 2))
+    v = sn.circuit_state(G, holonomies=hol).reshape((2,) * 5)
+    mi_c = _mi_from_vector(v, 5, pairs)
+    mi_n = sn.mutual_information_structure(sn.holonomy_network(G, hol), G, full=True)
+    for k in pairs:
+        assert abs(mi_c[k] - mi_n[k]) < 1e-10, k
+    # unknown keys are rejected by the circuit compiler too
+    try:
+        sn.build_circuit(G, holonomies={(0, 7): np.eye(2)})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("build_circuit accepted an unknown holonomy key")
+
+
+def test_holonomy_network_matches_engine():
+    try:
+        import sympy  # noqa: F401
+    except ImportError:
+        print("  (sympy not installed -- engine holonomy test skipped)")
+        return
+    from sympy import I, Rational
+
+    from spinnet.engine import Holonomy, SpinNetwork
+    G = nx.complete_graph(5)
+    edges = list(G.edges())
+    j = Rational(1, 2)
+    # complex SU(2) elements h = [[a, -b*], [b, a*]]
+    params = [(Rational(3, 5), Rational(4, 5) * I), (Rational(5, 13), Rational(12, 13)),
+              (Rational(3, 5) * I, Rational(4, 5))]
+    ab = {e: params[i % 3] for i, e in enumerate(edges)}
+    snet = SpinNetwork(edges, [j] * len(edges), [Holonomy(j, *ab[e]) for e in edges])
+    psi = np.asarray(snet.state_vector(), dtype=complex).ravel()
+    psi = psi / np.linalg.norm(psi)
+
+    def mat(a, b):
+        a, b = complex(a), complex(b)
+        return np.array([[a, -np.conj(b)], [b, np.conj(a)]])
+    net = sn.holonomy_network(G, {e: mat(*ab[e]) for e in edges})
+    assert _same_state(psi, _state(net))
+
+
+def test_vanishing_state_raises():
+    # dipole: two nodes, four parallel links; i sigma_z on one link kills the
+    # state (a vector operator between two spin-0 states)
+    D = _multigraph([(0, 1)] * 4)
+    hol = {(0, 1, 0): np.diag([1j, -1j])}
+    net = sn.holonomy_network(D, hol)
+
+    def raises(f):
+        try:
+            f()
+        except ValueError as exc:
+            assert "vanishes" in str(exc)
+            return
+        raise AssertionError("vanishing state not detected")
+    raises(lambda: sn.contract_state(net))
+    raises(lambda: sn.get_state_tensor(net))
+    raises(lambda: sn.partial_trace(net, [0]))
+    raises(lambda: sn.entropy(net, [0]))
+    for dmax in (27, 0):                      # dense and network paths
+        raises(lambda: sn.mutual_information_structure(net, D, dense_max_n=dmax))
+        raises(lambda: sn.rdm_structure(net, D, dense_max_n=dmax))
+    raises(lambda: sn.holonomy_network(D, hol, simplify=True))
+    # a non-vanishing holonomy state of the same graph passes
+    sn.mutual_information_structure(sn.holonomy_network(D, {(0, 1, 0): _rx(0.4)}), D)
+
+
+def test_symmetric_warns_with_holonomies():
+    import warnings
+    G = nx.complete_graph(5)
+    net = sn.holonomy_network(G, {e: _rx(0.7) for e in G.edges()})
+    mi = sn.mutual_information_structure(net, G)
+    cycle = {(0, 1), (1, 2), (2, 3), (3, 4), (0, 4)}
+    for e, v in mi.items():
+        assert abs(v - (0.2049007664 if e in cycle else 0.1218157451)) < 1e-9, e
+
+    def warns(f):
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            f()
+        return any("symmetry reduction" in str(x.message) for x in w)
+    assert warns(lambda: sn.mutual_information_structure_symmetric(net, G))
+    assert warns(lambda: sn.concurrence_structure_symmetric(net, G))
+    assert warns(lambda: sn.rdm_structure(net, G, symmetric=True))
+    assert warns(lambda: sn.geometric_structure(net, G, symmetric=True))
+    assert not warns(lambda: sn.mutual_information_structure(net, G))
+    flat = sn.flat_network(G)
+    assert not warns(lambda: sn.mutual_information_structure_symmetric(flat, G))
+    assert not warns(lambda: sn.rdm_structure(flat, G, symmetric=True))
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items())
              if name.startswith("test_") and callable(fn)]

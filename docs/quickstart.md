@@ -169,12 +169,38 @@ This is what the `*_structure` functions do internally below `dense_max_n`;
 the standalone `entropy`/`mutual_info` instead contract each RDM from the
 network, which only pays off at large $N$ on low-treewidth graphs.
 
-Custom link states (departing from the flat sector) go through
-`get_network` / `edges_to_pairs`:
+### Holonomies
+
+`holonomy_network` puts an $SU(2)$ holonomy on any link. The key `(u, v)` (or
+`(u, v, key)` for a MultiGraph) is the link oriented `u -> v`, with `h` acting
+on the leg at `v` (link matrix `singlet @ h.T`); a key `(v, u)` contributes
+`h^dagger`. Every function that takes a network accepts the result:
+
+```python
+import numpy as np
+
+t = 0.7
+h = np.array([[np.cos(t), -1j * np.sin(t)], [-1j * np.sin(t), np.cos(t)]])
+G = nx.complete_graph(5)
+net = sn.holonomy_network(G, {e: h for e in G.edges()})
+mi = sn.mutual_information_structure(net, G)
+# 0.2049 on the cycle 0-1-2-3-4-0, 0.1218 on the other edges
+```
+
+Use the plain functions here: the `*_symmetric` ones assume the flat state
+(they would give 0.2049 on every edge) and warn for networks with holonomies.
+A holonomy on a single link (identity elsewhere) only multiplies the state by
+`tr(h)/2`, so it changes nothing after normalisation, and the state vanishes if
+`tr(h) = 0`. A holonomy assignment whose state vanishes raises `ValueError` when
+the network is contracted. Gauge transformations `h -> g_v h g_u^{-1}` leave the
+state unchanged; they can set the holonomies on a spanning tree to the identity,
+leaving $N+1$ links with holonomies.
+
+Arbitrary link states go through `get_network` / `edges_to_pairs`:
 
 ```python
 pairs = sn.edges_to_pairs(G.edges())
-links = [sn.singlet() for _ in pairs]       # replace entries to perturb links
+links = [sn.singlet() for _ in pairs]       # replace entries to change links
 net = sn.get_network(links, pairs, sn.get_iota(), N=G.number_of_nodes())
 ```
 
@@ -300,7 +326,8 @@ sn.mi_from_rdms(reps, G=G, full=True)       # (with a full=True reduced set)
 - Nodes are labelled `0..N-1`; the qubit index of node `i` is the open tensor
   index `k{i}`. Leg index = `4*node + slot`, slots assigned in edge-list order
   (`edges_to_pairs`).
-- Every link carries the singlet $(|01\rangle - |10\rangle)/\sqrt{2}$; the
+- Every link carries the singlet $(|01\rangle - |10\rangle)/\sqrt{2}$, or
+  `singlet @ h.T` with a holonomy `h` on the link `u -> v` (acting at `v`); the
   bundled 4-valent $j=1/2$ intertwiner basis is orthonormal.
 - Entropies/MI are in **bits** (base-2 logarithms) by default.
 - Stored RDMs have unit trace; a pair RDM $\rho_{ab}$ is ordered with the
@@ -311,7 +338,7 @@ sn.mi_from_rdms(reps, G=G, full=True)       # (with a full=True reduced set)
 
 ## The general engine
 
-The symbolic+numeric engine for **arbitrary spins and holonomies** (Wigner 4j
+The symbolic+numeric engine for **arbitrary spins** (with holonomies; Wigner 4j
 intertwiners, $SU(2)$ holonomy tensors, `SpinNetwork`) lives in
 `spinnet.engine` and requires the `engine` extra (sympy). It is not
 imported by `import spinnet` by default.

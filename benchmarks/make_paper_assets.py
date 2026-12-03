@@ -64,6 +64,15 @@ def setup_mpl() -> None:
     })
 
 
+# No CreationDate in the PDF metadata, so regenerating the figures from the
+# same data gives byte-identical files (no spurious changes in the paper's git).
+PDF_METADATA = {"CreationDate": None}
+
+
+def save(fig, path: str) -> None:
+    fig.savefig(path, metadata=PDF_METADATA)
+
+
 def load(kind: str):
     for prof in ("full", "quick", "pi"):
         p = os.path.join(HERE, "results", f"{kind}_{prof}.json")
@@ -103,7 +112,7 @@ def fig_scaling(data, path):
     fig.legend(handles, labels, frameon=False, ncol=4, loc="lower center",
                bbox_to_anchor=(0.5, -0.02))
     fig.subplots_adjust(bottom=0.27)
-    fig.savefig(path)
+    save(fig, path)
     plt.close(fig)
 
 
@@ -122,7 +131,7 @@ def fig_width(data, path):
     ax.set_xlabel("number of nodes $N$")
     ax.set_ylabel(r"contraction width $\log_2$(largest tensor)")
     ax.legend(frameon=False)
-    fig.savefig(path)
+    save(fig, path)
     plt.close(fig)
 
 
@@ -142,7 +151,7 @@ def fig_orbits(data, path):
     ax.set_xlabel("number of nodes $N$")
     ax.set_ylabel("pair RDMs contracted per graph (mean)")
     ax.legend(frameon=False, ncol=2, loc="upper left")
-    fig.savefig(path)
+    save(fig, path)
     plt.close(fig)
 
 

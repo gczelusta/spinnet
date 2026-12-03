@@ -529,8 +529,11 @@ class Holonomy:
             self.wigner_matrix = WignerMatrix(self.j, self.a, self.b).matrix()
         if self.g is None:
             self.g = self._g_tensor()
+        data = np.array((self.g*self.wigner_matrix).evalf(), dtype=np.complex128)
+        if not np.any(data.imag):
+            data = data.real        # real holonomies keep a real network
         return qtn.Tensor(
-            data = np.array(self.g*self.wigner_matrix).astype(np.float64),
+            data = data,
             inds = [f'm_{id}', f'mp_{id}'],
             tags = tags
         )

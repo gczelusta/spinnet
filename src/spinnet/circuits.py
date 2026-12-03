@@ -37,6 +37,8 @@ import random
 import networkx as nx
 import numpy as np
 
+from .network import _resolve_holonomies
+
 __all__ = ["BLOCK_NAME", "NEW_QUBITS", "PROJECTIONS", "TWO_QUBIT_GATES",
            "ONE_QUBIT_GATES", "BLOCK_DEPTH", "LAYOUT",
            "indegrees", "metrics", "min_width_order", "min_depth_order",
@@ -313,6 +315,9 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
             L' = singlet @ h.T, i.e. L'[i, j] = sum_k h[j, k] singlet[i, k].
             Inserting a holonomy always changes the postselection probability,
             even on links where it leaves the normalised state invariant.
+            The convention is shared with `spinnet.holonomy_network`; keys
+            that match no link, and values that are not 2x2 unitaries, raise
+            ValueError.
         blocks (module or dict): gate blocks keyed "A".."E"; default
             `spinnet.blocks` (needs PennyLane).
     Returns:
@@ -338,24 +343,12 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
     directed = [(e[0], e[1]) + tuple(e[2:]) if pos[e[0]] < pos[e[1]]
                 else (e[1], e[0]) + tuple(e[2:]) for e in links]
 
+    # Same key convention and validation as network.holonomy_network.
+    hol_of = dict(zip(directed, _resolve_holonomies(G, holonomies, directed)))
+
     def holonomy(e):
         '''Holonomy of the oriented link e (None = identity).'''
-        if not holonomies:
-            return None
-        a, b, rest = e[0], e[1], tuple(e[2:])
-        if (a, b) + rest in holonomies:
-            return holonomies[(a, b) + rest]
-        if (b, a) + rest in holonomies:                 # given for u <- v
-            return np.conjugate(holonomies[(b, a) + rest]).T
-        if rest and ((a, b) in holonomies or (b, a) in holonomies):
-            if G.number_of_edges(a, b) > 1:
-                raise ValueError(f"holonomy given for ({a}, {b}) but there are "
-                                 f"{G.number_of_edges(a, b)} links between them; "
-                                 "key parallel links as (u, v, key)")
-            if (a, b) in holonomies:
-                return holonomies[(a, b)]
-            return np.conjugate(holonomies[(b, a)]).T
-        return None
+        return hol_of[e]
 
     incoming = {v: [] for v in G}
     outgoing = {v: [] for v in G}

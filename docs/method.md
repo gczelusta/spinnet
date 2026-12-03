@@ -6,9 +6,10 @@ graph symmetry turn $O(N + E)$ contractions into $O(\#\text{pair orbits})$.
 
 ## Reduced density matrices from the doubled network
 
-The flat state $|\Psi_\Gamma\rangle$ is a tensor network: one 4-valent
-$j=1/2$ intertwiner per node (open qubit index $k_i$) and one singlet per
-link. For a subset $A$ of nodes, the reduced density matrix
+The state $|\Psi_\Gamma\rangle$ is a tensor network: one 4-valent
+$j=1/2$ intertwiner per node (open qubit index $k_i$) and one $2\times2$
+matrix per link — the singlet for the flat state, `singlet @ h.T` for a link
+with holonomy $h$ (`holonomy_network`). For a subset $A$ of nodes, the reduced density matrix
 
 $$
 \rho_A = \mathrm{Tr}_{\bar A}\,|\Psi\rangle\langle\Psi|
@@ -75,7 +76,7 @@ to **one** ($\approx 2\times$ measured on $W(8,2)$ and $W(12,2)$).
 ## Symmetry reduction
 
 If $\sigma \in \mathrm{Aut}(\Gamma)$, the permutation of nodes acts on the
-state by **local unitaries** (automorphism covariance):
+**flat** state by **local unitaries** (automorphism covariance):
 $P_\sigma|\Psi\rangle = \big(\bigotimes_v u_v\big)|\Psi\rangle$. Hence
 $\rho_{\sigma(A)}$ is unitarily equivalent to $\rho_A$, and every entropy is
 constant on orbits of $\mathrm{Aut}(\Gamma)$.
@@ -97,6 +98,13 @@ This is $O(\#\text{pair orbits})$ contractions — $O(1)$ on vertex-/edge-transi
 graphs — and degrades gracefully to the plain scan when
 $\mathrm{Aut}(\Gamma)$ is trivial. The reduction is *exact*: it returns
 identical values to the plain scan, not approximations.
+
+With holonomies, $\sigma$ maps the state to the one with permuted holonomies
+(inverted on links whose orientation it reverses), so the covariance holds only
+for holonomy assignments invariant under $\mathrm{Aut}(\Gamma)$ up to gauge —
+not in general, not even for the same holonomy on every link. The `*_symmetric`
+functions use the automorphisms of the bare graph and therefore warn when given
+a network with holonomies; use the plain functions for such states.
 
 ## Cross-validation
 

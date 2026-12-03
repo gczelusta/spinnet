@@ -1,6 +1,6 @@
 # spinnet
 
-Exact **quantum-information and quantum-geometry structure** of flat
+Exact **quantum-information and quantum-geometry structure** of
 spin-network states in loop quantum gravity (intertwiner mutual information,
 entanglement, correlations of the quantum tetrahedra), computed from exact
 reduced density matrices by tensor-network contraction with an optional
@@ -8,10 +8,13 @@ reduced density matrices by tensor-network contraction with an optional
 
 ## Physics setting
 
-Every closed, 4-valent, simple graph whose links carry the fundamental $SU(2)$
-representation ($j=1/2$) with trivial holonomy — the *flat sector* — maps to a
+Every closed, 4-valent graph (simple, or with parallel links and self-loops)
+whose links carry the fundamental $SU(2)$ representation ($j=1/2$) maps to a
 pure state of $N$ qubits, one per node (the 2-dimensional intertwiner space of
-a 4-valent $j=1/2$ vertex). The pairwise mutual information between nodes is
+a 4-valent $j=1/2$ vertex). The default is the *flat* state, with trivial
+holonomy on every link; `holonomy_network` puts arbitrary $SU(2)$ holonomies
+on the links, and every function that takes a network accepts it (the
+symmetry reduction assumes the flat state, see below). The pairwise mutual information between nodes is
 the gauge-invariant *intertwiner* MI, a basis-independent probe of the state's
 correlation structure.
 

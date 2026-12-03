@@ -8,12 +8,32 @@ density matrix per orbit and broadcast. Exact, not approximate; identical
 values to the plain scan.
 """
 
+import warnings
+
 import networkx as nx
 import pynauty
 import quimb.tensor as qtn
 
 from .entropy import _rho_fn, _site_entropy, entropy_from_rho
-from .network import adjacent_pairs, flat_network, is_simple
+from .network import _has_holonomies, adjacent_pairs, flat_network, is_simple
+
+
+def _warn_if_holonomies(net: qtn.TensorNetwork) -> None:
+    '''
+    Warn when a symmetry-reduced function gets a network with holonomies.
+
+    The reduction takes the automorphisms of the bare graph, under which the
+    flat state is covariant. With holonomies it is valid only if the holonomy
+    assignment is invariant under Aut(G) up to gauge, which is not the case in
+    general, not even for the same holonomy on every link.
+    '''
+    if _has_holonomies(net):
+        warnings.warn(
+            "symmetry reduction uses the automorphisms of the bare graph and is "
+            "valid for the flat state; this network carries holonomies, so the "
+            "result is correct only if they are invariant under Aut(G) up to "
+            "gauge. Use the plain (non-symmetric) functions for it.",
+            UserWarning, stacklevel=3)
 
 
 def _subdivision(G: nx.Graph, nodes: list) -> pynauty.Graph:
@@ -172,6 +192,10 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
 
     Assumes nodes are labelled 0..N-1 (as elsewhere in this package).
 
+    Valid for the flat state (trivial holonomies): for a network with
+    holonomies it warns, and the plain `mutual_information_structure` should
+    be used (see network.holonomy_network).
+
     Args:
         net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
         G (nx.Graph or nx.MultiGraph): probed graph (its automorphisms drive
@@ -186,6 +210,7 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
         dict[tuple[int, int], float]: same keys/values as
         mutual_information_structure.
     '''
+    _warn_if_holonomies(net)
     N = G.number_of_nodes()
     rho = _rho_fn(net, N, dense_max_n, optimize,
                   ask_before_contract=ask_before_contract, progbar=progbar)

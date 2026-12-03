@@ -46,7 +46,7 @@ import quimb.tensor as qtn
 
 from .entropy import _rho_fn, entropy_from_rho
 from .network import adjacent_pairs, is_simple, reduce_rho
-from .symmetry import _autgrp, pair_orbit_reps
+from .symmetry import _autgrp, _warn_if_holonomies, pair_orbit_reps
 
 
 def _canon(e: tuple[int, int]) -> tuple[int, int]:
@@ -102,6 +102,7 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
             are the pairs to compute.
         full (bool): if True, every node pair; else only the edges of G.
         symmetric (bool): if True, contract only ONE pair per orbit of Aut(G).
+            Valid for the flat state; warns for a network with holonomies.
             The returned dict then holds just those representatives (plus their
             endpoints' single-node RDMs). NOTE: an omitted pair's RDM is
             unitarily equivalent to its representative -- same spectrum, same
@@ -141,6 +142,7 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
 
     node_orbits = None
     if symmetric:
+        _warn_if_holonomies(net)
         generators, node_orbits = _autgrp(G)
         orbit_rep = pair_orbit_reps(pairs, generators)
         pairs = sorted(set(orbit_rep.values()))

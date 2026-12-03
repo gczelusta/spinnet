@@ -57,11 +57,23 @@ spinnet 0.1.0 test run
    W(6,2) leading shape-shape value over all pairs: min 0.047925 max 0.539012 distinct(1e-6) 4
    W(6,2) plain vs symmetric (all pairs)   PASS (< 1e-10)
    W(6,2) shuffled edge order and orientation   PASS (< 1e-10)
+== Holonomies on the network path (link u->v carries singlet @ h.T)
+   K5, h = exp(-0.7 i sigma_x) on every link: edge MI min 0.121816  max 0.204901  mean 0.163358  distinct(1e-6) 2
+   cycle 0-1-2-3-4-0 0.204901..0.204901, other edges 0.121816..0.121816
+   dense vs network path (all pairs)   PASS (< 1e-10)
+   symmetry reduction (bare-graph automorphisms) is off by 0.083085 bits; warning issued: True
+   W(6,2), random SU(2) holonomies: edge MI min 0.001990  max 0.027527  mean 0.009545  distinct(1e-6) 24
+   W(6,2) state invariant under a random gauge transformation   PASS (< 1e-10)
+   W(6,2) gauge-fixed to the identity on a spanning tree: holonomies left on 13 of 24 links (N+1), same state   PASS (< 1e-10)
+   K5 holonomy on a single link multiplies the state by tr(h)/2   PASS (< 1e-10)
+   dipole with i sigma_z on one link: vanishing state detected on the dense path True, network path True
 == Quantum-circuit compiler on K5
    min-width order: blocks ABCDE, qubits 12, projections 7, 2-qubit gates 45
    postselection probability p = 0.097222
    circuit MI vs tensor-network MI PASS (< 1e-10)
+   with random SU(2) holonomies: circuit MI vs holonomy_network MI PASS (< 1e-10)
 == Symbolic engine: Wigner 4j intertwiner, j1=j2=j3=j4=1/2
    allowed k: ['0', '1']; orthonormal PASS (< 1e-10)
    K5 edge MI with the engine's iota vs bundled iota PASS (< 1e-10)
+   K5 with complex holonomies: engine state vs holonomy_network state PASS (< 1e-10)
 == 0 failed checks

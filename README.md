@@ -1,6 +1,6 @@
 # spinnet
 
-Exact **quantum-information and quantum-geometry structure** of flat
+Exact **quantum-information and quantum-geometry structure** of
 spin-network states in loop quantum gravity (intertwiner mutual information,
 entanglement, correlations of the quantum tetrahedra), computed from exact
 reduced density matrices by tensor-network contraction with an optional
@@ -8,10 +8,13 @@ reduced density matrices by tensor-network contraction with an optional
 
 ## Physics setting
 
-Every closed, 4-valent, simple graph whose links carry the fundamental $SU(2)$
-representation ($j=1/2$) with trivial holonomy — the *flat sector* — maps to a
+Every closed, 4-valent graph (simple, or with parallel links and self-loops)
+whose links carry the fundamental $SU(2)$ representation ($j=1/2$) maps to a
 pure state of $N$ qubits, one per node (the 2-dimensional intertwiner space of
-a 4-valent $j=1/2$ vertex). The pairwise mutual information between nodes is
+a 4-valent $j=1/2$ vertex). The default is the *flat* state, with trivial
+holonomy on every link; `holonomy_network` puts arbitrary $SU(2)$ holonomies
+on the links, and every function that takes a network accepts it (the
+symmetry reduction assumes the flat state, see below). The pairwise mutual information between nodes is
 the gauge-invariant *intertwiner* MI, a basis-independent probe of the state's
 correlation structure. This library is the numerical companion of the paper
 *"Mutual-information structure of flat spin-network states and graph
@@ -136,9 +139,46 @@ specific operator elsewhere in the orbit. `sn.orbit_map(G, rdms)` says which
 representative stands for which node/edge, and `sn.mi_from_rdms(rdms, G=G)`
 expands the reduced set to the MI of every edge.
 
-The general symbolic+numeric engine for **arbitrary spins and holonomies**
-(Wigner 4j intertwiners, $SU(2)$ holonomy tensors, `SpinNetwork`) lives in
-`spinnet.engine` (requires the `engine` extra).
+### Holonomies
+
+`holonomy_network(G, holonomies)` builds the state with an $SU(2)$ holonomy on
+any link: the key `(u, v)` (or `(u, v, key)` for a MultiGraph) is the link
+oriented `u -> v`, and `h` acts on the leg at `v`, so the link matrix is
+`singlet @ h.T`; a key given as `(v, u)` contributes `h^dagger`. This is the
+convention of `build_circuit` and of the engine's `Holonomy`.
+
+```python
+import numpy as np
+
+t = 0.7
+h = np.array([[np.cos(t), -1j * np.sin(t)], [-1j * np.sin(t), np.cos(t)]])
+G = nx.complete_graph(5)
+net = sn.holonomy_network(G, {e: h for e in G.edges()})
+mi = sn.mutual_information_structure(net, G)   # plain path
+# 0.2049 on the cycle 0-1-2-3-4-0, 0.1218 on the other edges
+```
+
+- **Use the plain functions.** The `*_symmetric` functions take the
+  automorphisms of the bare graph, which are a symmetry of the flat state but
+  not, in general, of a state with holonomies (here they would return 0.2049
+  on every edge). They warn when given a network with holonomies.
+- **Gauge.** `h -> g_v h g_u^{-1}` leaves the state unchanged. It can set the
+  holonomies on a spanning tree to the identity (changing the others), leaving
+  $N+1$ of the $2N$ links with holonomies.
+- **A single holonomy only rescales.** With the identity on every other link, a
+  holonomy `h` on one link (simple, parallel or self-loop) multiplies the state
+  by `tr(h)/2`: it changes nothing after normalisation, and the state vanishes
+  when `tr(h) = 0`.
+- **Vanishing states.** Some holonomies make the state vanish (the dipole with
+  `i sigma_z` on one link). Contracting such a network raises `ValueError`
+  instead of normalising round-off noise: the norm is compared with that of
+  the flat state on the same graph (one extra contraction, only for networks
+  with holonomies).
+
+The general symbolic+numeric engine for **arbitrary spins** (with holonomies;
+Wigner 4j intertwiners, $SU(2)$ holonomy tensors, `SpinNetwork`) lives in
+`spinnet.engine` (requires the `engine` extra); it builds dense state vectors,
+so it is limited to small graphs.
 
 ### Compiling to a quantum circuit
 
@@ -183,8 +223,9 @@ PennyLane installed.
 - Every link carries the singlet `(|01> - |10>)/sqrt(2)`; the bundled
   4-valent $j=1/2$ intertwiner basis is orthonormal.
 - Entropies/MI are in **bits** (base-2 logarithms) by default.
-- A holonomy `{(u, v): U}` passed to `build_circuit` acts on the leg at the
-  **target** node `v`; the equivalent link matrix is `singlet @ U.T`.
+- A holonomy `{(u, v): U}` passed to `holonomy_network` or `build_circuit`
+  acts on the leg at the **target** node `v`; the equivalent link matrix is
+  `singlet @ U.T`.
 - Stored RDMs have unit trace; a pair RDM is ordered with the **lower node
   label first**. The qubit basis depends on the node's leg order, hence on the
   graph's edge list — save the graph together with the matrices.
@@ -220,8 +261,8 @@ spinnet/
 
 A comprehensive test run with sample input and reference output (seven graphs
 covering every symmetry type, both MI pipelines, both contraction strategies,
-RDM storage, the geometry of the quantum tetrahedra, the circuit compiler and
-the symbolic engine):
+RDM storage, the geometry of the quantum tetrahedra, holonomies on the network
+path, the circuit compiler and the symbolic engine):
 
 ```bash
 pip install ".[engine,circuits]"
