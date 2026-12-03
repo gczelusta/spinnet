@@ -1677,7 +1677,7 @@ wheels = [
 ]
 
 [[package]]
-name = "spinnet-mi"
+name = "spinnet"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
@@ -1724,7 +1724,7 @@ requires-dist = [
     { name = "pennylane", marker = "extra == 'circuits'", specifier = ">=0.38" },
     { name = "pynauty", specifier = ">=2.8" },
     { name = "quimb", specifier = ">=1.8" },
-    { name = "spinnet-mi", extras = ["engine", "circuits", "kahypar"], marker = "extra == 'all'" },
+    { name = "spinnet", extras = ["engine", "circuits", "kahypar"], marker = "extra == 'all'" },
     { name = "sympy", marker = "extra == 'engine'", specifier = ">=1.12" },
 ]
 provides-extras = ["engine", "circuits", "kahypar", "all"]

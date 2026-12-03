@@ -2,11 +2,11 @@
 Compiling a spin network into a quantum circuit.
 
 A closed 4-regular graph is compiled node by node along a topological order.
-Each node becomes one gate block (`spinnet_mi.blocks`) chosen by its in-degree
+Each node becomes one gate block (`spinnet.blocks`) chosen by its in-degree
 d in that order: the block consumes the d wires of the links already built,
 creates `NEW_QUBITS[d]` fresh ones, and leaves `PROJECTIONS[d]` wires to be
 postselected on |0>. What survives postselection is the spin-network state on
-the N intertwiner (k) qubits -- the same state `spinnet_mi.network.flat_network`
+the N intertwiner (k) qubits -- the same state `spinnet.network.flat_network`
 contracts, so the two can be cross-checked against each other.
 
 Contents
@@ -18,13 +18,13 @@ Contents
 
 The ordering and cost functions need only networkx and numpy. Circuit
 generation and analysis additionally need PennyLane, imported lazily, so this
-module can be imported without it: `pip install "spinnet-mi[circuits]"`.
+module can be imported without it: `pip install "spinnet[circuits]"`.
 
 Usage example:
 
 ```python
 import networkx as nx
-import spinnet_mi as sm
+import spinnet as sm
 
 spec = sm.build_circuit(nx.complete_graph(5))
 spec["n_wires"]                                    # 12
@@ -48,7 +48,7 @@ __all__ = ["BLOCK_NAME", "NEW_QUBITS", "PROJECTIONS", "TWO_QUBIT_GATES",
 # --------------------------------------------------------------------------
 # All tables are keyed by the node's in-degree d in the topological order,
 # which alone selects the block type. Gate counts and depths were measured
-# from the block definitions in `spinnet_mi.blocks`.
+# from the block definitions in `spinnet.blocks`.
 
 BLOCK_NAME = {0: "A", 1: "B", 2: "C", 3: "D", 4: "E"}
 NEW_QUBITS = {0: 5, 1: 4, 2: 2, 3: 1, 4: 0}
@@ -295,7 +295,7 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
     `pairs` is an OUTPUT, not an input. The slot pattern demanded by blocks B
     and D is interleaved and cannot be produced by any ordering of an edge
     list, so the slots are assigned here and reported; feeding them to
-    `spinnet_mi.get_network` builds the tensor network of the same state.
+    `spinnet.get_network` builds the tensor network of the same state.
 
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
@@ -314,7 +314,7 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
             Inserting a holonomy always changes the postselection probability,
             even on links where it leaves the normalised state invariant.
         blocks (module or dict): gate blocks keyed "A".."E"; default
-            `spinnet_mi.blocks` (needs PennyLane).
+            `spinnet.blocks` (needs PennyLane).
     Returns:
         dict: with keys n_wires (total qubit count), res (wires carrying the k
         indices, one per node, in `order`), proj (wires to postselect on |0>),

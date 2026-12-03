@@ -40,7 +40,7 @@
   "cores": 4,
   "mem_gib": 3.7,
   "versions": {
-   "spinnet-mi": "0.1.0",
+   "spinnet": "0.1.0",
    "quimb": "1.14.0",
    "cotengra": "0.8.2",
    "numpy": "2.4.6",

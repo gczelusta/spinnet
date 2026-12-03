@@ -1,5 +1,5 @@
 """
-Wall-time scaling of the three exact MI strategies of spinnet-mi.
+Wall-time scaling of the three exact MI strategies of spinnet.
 
 For each graph family and size it times the edge MI structure (and, with
 `full`, the all-pairs structure) computed by
@@ -44,8 +44,8 @@ from datetime import datetime, timezone
 import networkx as nx
 import numpy as np
 
-import spinnet_mi as sm
-from spinnet_mi.symmetry import _autgrp, pair_orbit_reps
+import spinnet as sm
+from spinnet.symmetry import _autgrp, pair_orbit_reps
 
 PROFILES = {
     # What a 4 GiB Raspberry Pi survives (the draft's numbers). Larger sizes --
@@ -143,7 +143,7 @@ def n_contractions(G: nx.Graph, method: str, full: bool) -> int:
 def environment() -> dict:
     import importlib.metadata as md
     vers = {}
-    for p in ["spinnet-mi", "quimb", "cotengra", "numpy", "networkx", "pynauty"]:
+    for p in ["spinnet", "quimb", "cotengra", "numpy", "networkx", "pynauty"]:
         try:
             vers[p] = md.version(p)
         except md.PackageNotFoundError:

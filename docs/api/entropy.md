@@ -1,3 +1,3 @@
-# `spinnet_mi.entropy`
+# `spinnet.entropy`
 
-::: spinnet_mi.entropy
+::: spinnet.entropy

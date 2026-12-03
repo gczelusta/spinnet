@@ -18,13 +18,13 @@ def get_iota() -> np.ndarray:
 
     Loaded lazily from the bundled data file and cached. If the data file is
     missing (e.g. a source checkout without package data), `iota` is
-    reconstructed from `spinnet_mi.engine.Wigner4j`, which requires sympy.
+    reconstructed from `spinnet.engine.Wigner4j`, which requires sympy.
     '''
     global _iota
     if _iota is not None:
         return _iota
     try:
-        with files("spinnet_mi.data").joinpath("iota_spin_12.npy").open("rb") as f:
+        with files("spinnet.data").joinpath("iota_spin_12.npy").open("rb") as f:
             _iota = np.load(f, allow_pickle=False)
     except FileNotFoundError:
         import warnings
@@ -40,7 +40,7 @@ def get_iota() -> np.ndarray:
         _iota = Wigner4j(*([Rational(1, 2)] * 4)).tensor_numeric()
         warnings.warn(
             "bundled iota_spin_12.npy not found; reconstructed iota from "
-            "spinnet_mi.engine.Wigner4j. Verify it matches the precomputed "
+            "spinnet.engine.Wigner4j. Verify it matches the precomputed "
             "convention before trusting numbers."
         )
     return _iota

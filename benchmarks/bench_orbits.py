@@ -23,8 +23,8 @@ import time
 import networkx as nx
 import numpy as np
 
-import spinnet_mi as sm
-from spinnet_mi.symmetry import _autgrp, pair_orbit_reps
+import spinnet as sm
+from spinnet.symmetry import _autgrp, pair_orbit_reps
 
 
 def main() -> int:

@@ -1,10 +1,10 @@
 """
 General symbolic + numeric spin-network tensor engine (arbitrary spins and
-holonomies). Requires sympy (optional dependency: `spinnet-mi[engine]`).
+holonomies). Requires sympy (optional dependency: `spinnet[engine]`).
 
 Verbatim port of the research module `lqg_tensors.py`; the duplicated
 `edges_to_pairs` was removed in favour of the canonical one in
-`spinnet_mi.network` (identical leg convention: leg index = 4*node + slot).
+`spinnet.network` (identical leg convention: leg index = 4*node + slot).
 """
 from .network import edges_to_pairs
 

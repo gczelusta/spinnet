@@ -18,7 +18,7 @@ is contracted **directly** from the doubled ket–bra network: the bra is the
 conjugated copy with all *inner* bonds renamed (so the two copies do not
 contract internally), traced nodes *share* their physical index between ket
 and bra (which sums them out), and kept nodes get distinct open row/column
-indices. See `spinnet_mi.network.partial_trace`.
+indices. See `spinnet.network.partial_trace`.
 
 The contraction cost is governed by the induced width of the contraction
 order — essentially the **treewidth** of the doubled graph — not by $2^N$.
@@ -35,7 +35,7 @@ normalised.
 
 Computing a full MI structure needs up to $\binom{N}{2}$ pair RDMs (only $E$ of
 them when just the edge MI is wanted). Two regimes
-(`spinnet_mi.entropy._rho_fn`, switched by `dense_max_n`, default 27):
+(`spinnet.entropy._rho_fn`, switched by `dense_max_n`, default 27):
 
 - **$N \le$ `dense_max_n` — dense-once:** contract $|\Psi\rangle$ a single
   time into a dense tensor (`contract_state`), then every RDM is a trivial
@@ -59,7 +59,7 @@ $$
 \rho_a = \mathrm{Tr}_b\,\rho_{ab},
 $$
 
-a trace over one qubit of a $4\times4$ matrix (`spinnet_mi.network.reduce_rho`),
+a trace over one qubit of a $4\times4$ matrix (`spinnet.network.reduce_rho`),
 which costs nothing next to a contraction. So the structure functions contract
 **pair RDMs only** and read every single-node entropy off the first pair that
 contains that node; the $N$ separate single-node contractions of the naive

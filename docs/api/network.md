@@ -1,3 +1,3 @@
-# `spinnet_mi.network`
+# `spinnet.network`
 
-::: spinnet_mi.network
+::: spinnet.network

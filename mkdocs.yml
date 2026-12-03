@@ -1,9 +1,9 @@
-site_name: spinnet-mi
+site_name: spinnet
 site_description: >-
-  Exact intertwiner mutual information of flat spin-network states (LQG)
-  via tensor networks and graph-symmetry reduction.
+  Exact quantum-information and quantum-geometry structure of flat
+  spin-network states (LQG) via tensor networks and graph-symmetry reduction.
 site_author: Grzegorz Czelusta
-# repo_url: https://github.com/<user>/spinnet-mi   # TODO: set once published
+# repo_url: https://github.com/<user>/spinnet   # TODO: set once published
 
 theme:
   name: material
@@ -33,17 +33,17 @@ nav:
   - Quick start: quickstart.md
   - Method: method.md
   - API reference:
-      - spinnet_mi.tensors: api/tensors.md
-      - spinnet_mi.network: api/network.md
-      - spinnet_mi.entropy: api/entropy.md
-      - spinnet_mi.symmetry: api/symmetry.md
-      - spinnet_mi.rdms: api/rdms.md
-      - spinnet_mi.entanglement: api/entanglement.md
-      - spinnet_mi.geometry: api/geometry.md
-      - spinnet_mi.circuits: api/circuits.md
-      - spinnet_mi.blocks: api/blocks.md
-      - spinnet_mi.viz: api/viz.md
-      - spinnet_mi.engine: api/engine.md
+      - spinnet.tensors: api/tensors.md
+      - spinnet.network: api/network.md
+      - spinnet.entropy: api/entropy.md
+      - spinnet.symmetry: api/symmetry.md
+      - spinnet.rdms: api/rdms.md
+      - spinnet.entanglement: api/entanglement.md
+      - spinnet.geometry: api/geometry.md
+      - spinnet.circuits: api/circuits.md
+      - spinnet.blocks: api/blocks.md
+      - spinnet.viz: api/viz.md
+      - spinnet.engine: api/engine.md
 
 markdown_extensions:
   - admonition

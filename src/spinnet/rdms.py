@@ -373,7 +373,7 @@ def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
     info["n_nodes_rdm"] = sum(1 for k in rdms if len(k) == 1)
     info.setdefault("normalisation", "unit trace")
     info.setdefault("basis", "intertwiner qubit per node; pair (a,b) ordered a<b")
-    info.setdefault("spinnet_mi_version", __version__)
+    info.setdefault("spinnet_version", __version__)
     payload["__meta__"] = np.array(json.dumps(info))
 
     path = _npz_path(path)

@@ -9,7 +9,7 @@ distinct adjacent nodes:
 
 ```python
 import networkx as nx
-import spinnet_mi as sm
+import spinnet as sm
 
 G = nx.complete_graph(5)                    # K5 is 4-regular
 
@@ -135,7 +135,7 @@ The invariants (singular values of the shape-shape correlation block,
 order, so `symmetric=True` is exact for them; a specific dihedral angle or the
 signed $Q$ correlation depends on the slot assignment (`link_slots`) and is
 computed on the plain path. The operators accept other intertwiners, e.g.
-`spinnet_mi.engine.Wigner4j(1, 1, 1, 1).tensor_numeric()` with `two_j=2`.
+`spinnet.engine.Wigner4j(1, 1, 1, 1).tensor_numeric()` with `two_j=2`.
 
 Symmetry predicates (via `nauty`):
 
@@ -313,18 +313,18 @@ sm.mi_from_rdms(reps, G=G, full=True)       # (with a full=True reduced set)
 
 The symbolic+numeric engine for **arbitrary spins and holonomies** (Wigner 4j
 intertwiners, $SU(2)$ holonomy tensors, `SpinNetwork`) lives in
-`spinnet_mi.engine` and requires the `engine` extra (sympy). It is not
-imported by `import spinnet_mi` by default.
+`spinnet.engine` and requires the `engine` extra (sympy). It is not
+imported by `import spinnet` by default.
 
 ## Compiling to a quantum circuit
 
 The same states can be compiled into a circuit: one gate block per node, taken
 in a topological order, followed by postselection of the auxiliary wires on
-`|0>`. This needs PennyLane (`pip install "spinnet-mi[circuits]"`).
+`|0>`. This needs PennyLane (`pip install "spinnet[circuits]"`).
 
 ```python
 import networkx as nx
-import spinnet_mi as sm
+import spinnet as sm
 
 G = nx.complete_graph(5)
 spec = sm.build_circuit(G)          # order defaults to min_width_order(G)

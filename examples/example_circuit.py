@@ -7,7 +7,7 @@ Run:  python examples/example_circuit.py     (needs the [circuits] extra)
 import networkx as nx
 import numpy as np
 
-import spinnet_mi as sm
+import spinnet as sm
 
 # --- the pentagram: K5 compiles to 12 qubits, one block per node -----------
 G = nx.complete_graph(5)

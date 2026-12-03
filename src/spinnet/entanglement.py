@@ -1,7 +1,7 @@
 """
 Pairwise entanglement of intertwiner qubits: the concurrence of two nodes.
 
-Mutual information (spinnet_mi.entropy) measures the total correlation of two
+Mutual information (spinnet.entropy) measures the total correlation of two
 nodes. For two qubits the concurrence (Wootters) decides whether that
 correlation contains entanglement: C(rho_ab) = 0 if and only if the two-node
 state is separable, C = 1 for a maximally entangled pair. This module mirrors

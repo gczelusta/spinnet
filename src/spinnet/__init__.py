@@ -1,5 +1,6 @@
 """
-spinnet-mi: exact intertwiner mutual information of flat spin-network states.
+spinnet: exact quantum-information and quantum-geometry structure of flat
+spin-network states (intertwiner mutual information, entanglement, geometry).
 
 Flat sector of loop quantum gravity: closed 4-valent graphs, all links
 in the fundamental j=1/2 representation with trivial holonomy. Each node is a
@@ -8,23 +9,23 @@ invariant intertwiner MI between nodes, exactly, by tensor-network contraction,
 with an optional automorphism-orbit reduction that computes one reduced density
 matrix per orbit. Graphs may be simple (nx.Graph) or multigraphs
 (nx.MultiGraph) with parallel links and self-loops. The concurrence of node pairs
-(entanglement of two intertwiner qubits) has the same API (spinnet_mi.entanglement),
+(entanglement of two intertwiner qubits) has the same API (spinnet.entanglement),
 and so do the correlations of the geometry of the quantum tetrahedra -- dihedral
-angles and (oriented) volume (spinnet_mi.geometry).
+angles and (oriented) volume (spinnet.geometry).
 
 Quick start:
 
     import networkx as nx
-    import spinnet_mi as sm
+    import spinnet as sm
 
     G = nx.circulant_graph(12, [1, 5])        # W(6,2), 4-regular
     mi = sm.mi_from_graph_symmetric(G)        # edge MI, orbit-reduced
     mi_full = sm.mi_from_graph(G, full=True)  # all pairs, plain scan
 
 The general engine for arbitrary spins/holonomies (requires sympy) lives in
-`spinnet_mi.engine` and is not imported by default. `spinnet_mi.circuits`
+`spinnet.engine` and is not imported by default. `spinnet.circuits`
 compiles the same states into quantum circuits; its gate blocks
-(`spinnet_mi.blocks`) need PennyLane and are imported only when used.
+(`spinnet.blocks`) need PennyLane and are imported only when used.
 """
 
 from .circuits import (build_circuit, circuit_depth, circuit_state,

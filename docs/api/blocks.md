@@ -1,3 +1,3 @@
-# `spinnet_mi.blocks`
+# `spinnet.blocks`
 
-::: spinnet_mi.blocks
+::: spinnet.blocks

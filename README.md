@@ -1,7 +1,9 @@
-# spinnet-mi
+# spinnet
 
-Exact **intertwiner mutual information** of flat spin-network states in loop
-quantum gravity, computed by tensor-network contraction with an optional
+Exact **quantum-information and quantum-geometry structure** of flat
+spin-network states in loop quantum gravity (intertwiner mutual information,
+entanglement, correlations of the quantum tetrahedra), computed from exact
+reduced density matrices by tensor-network contraction with an optional
 **graph-symmetry (automorphism-orbit) reduction**.
 
 ## Physics setting
@@ -74,7 +76,7 @@ your platform.
 
 ```python
 import networkx as nx
-import spinnet_mi as sm
+import spinnet as sm
 
 G = nx.circulant_graph(12, [1, 5])          # wreath graph W(6,2), 4-regular
 
@@ -136,11 +138,11 @@ expands the reduced set to the MI of every edge.
 
 The general symbolic+numeric engine for **arbitrary spins and holonomies**
 (Wigner 4j intertwiners, $SU(2)$ holonomy tensors, `SpinNetwork`) lives in
-`spinnet_mi.engine` (requires the `engine` extra).
+`spinnet.engine` (requires the `engine` extra).
 
 ### Compiling to a quantum circuit
 
-`spinnet_mi.circuits` compiles a graph into a circuit: one gate block per node
+`spinnet.circuits` compiles a graph into a circuit: one gate block per node
 along a topological order, chosen by the node's in-degree, then postselection
 of the auxiliary wires on `|0>`. Needs the `circuits` extra (PennyLane).
 
@@ -190,12 +192,12 @@ PennyLane installed.
 ## Package layout
 
 ```
-spinnet-mi/
+spinnet/
 ├── README.md                this file
 ├── LICENSE                  MIT license
 ├── CITATION.cff             how to cite the software
 ├── pyproject.toml           package metadata, dependencies and extras
-├── src/spinnet_mi/          the library
+├── src/spinnet/          the library
 │   ├── tensors.py           intertwiner tensor (bundled) and link singlet
 │   ├── network.py           conventions, network construction, contraction, RDMs
 │   ├── entropy.py           entropies, MI, MI structures (dense-once / per-RDM)
@@ -267,7 +269,7 @@ the known uniform edge MI $I = 0.122613$ bits.
 
 ## Citing
 
-If you use spinnet-mi, please cite the software (see `CITATION.cff`) and the
+If you use spinnet, please cite the software (see `CITATION.cff`) and the
 accompanying papers (in preparation).
 
 ## License

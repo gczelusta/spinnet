@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 version=$(python3 -c "import re;print(re.search(r'^version = \"(.+)\"', open('pyproject.toml').read(), re.M).group(1))")
-name="spinnet-mi-${version}"
+name="spinnet-${version}"
 out="${1:-..}/${name}.tar.gz"
 tar --exclude='__pycache__' --exclude='*.pyc' --exclude='.venv' \
     --exclude='site' --exclude='dist' --exclude='*.egg-info' \

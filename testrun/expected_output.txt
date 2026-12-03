@@ -1,4 +1,4 @@
-spinnet-mi 0.1.0 test run
+spinnet 0.1.0 test run
 == K5: N=5, |E|=10, 4-regular=True
    vertex-transitive True, edge-transitive True; orbits: nodes 1, edges 1, pairs 1
    edge MI [bits]   min 0.122613  max 0.122613  mean 0.122613  distinct(1e-6) 1

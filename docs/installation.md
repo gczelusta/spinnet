@@ -13,8 +13,8 @@ pip install .[all]       # all of the above
 With `uv`, from another project:
 
 ```bash
-uv add --editable /path/to/spinnet-mi          # live-editable path dependency
-uv add /path/to/spinnet-mi/dist/spinnet_mi-0.1.0-py3-none-any.whl   # frozen wheel
+uv add --editable /path/to/spinnet          # live-editable path dependency
+uv add /path/to/spinnet/dist/spinnet-0.1.0-py3-none-any.whl   # frozen wheel
 ```
 
 `pynauty` compiles a C extension; it needs a C compiler if no wheel matches

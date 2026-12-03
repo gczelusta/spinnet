@@ -1,4 +1,4 @@
-# `spinnet_mi.entanglement`
+# `spinnet.entanglement`
 
 Entanglement of pairs of intertwiner qubits: the Wootters concurrence, with the
 same API as the mutual-information functions (plain, symmetry-reduced, and from
@@ -9,4 +9,4 @@ larger subsystems (exact for a pure bipartition, `i_concurrence*`; a computable
 lower bound from the partial transpose and the realignment,
 `concurrence_lower_bound_from_rho`).
 
-::: spinnet_mi.entanglement
+::: spinnet.entanglement

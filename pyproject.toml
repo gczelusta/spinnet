@@ -1,7 +1,7 @@
 [project]
-name = "spinnet-mi"
+name = "spinnet"
 version = "0.1.0"
-description = "Exact intertwiner mutual information of flat spin-network states (LQG) via tensor networks and graph-symmetry reduction"
+description = "Exact quantum-information and quantum-geometry structure of spin-network states (LQG): mutual information, entanglement and tetrahedron geometry via tensor networks and graph-symmetry reduction"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -30,14 +30,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# General symbolic engine (spinnet_mi.engine): arbitrary spins and holonomies.
+# General symbolic engine (spinnet.engine): arbitrary spins and holonomies.
 engine = ["sympy>=1.12"]
-# Compiling spin networks into quantum circuits (spinnet_mi.circuits/blocks).
+# Compiling spin networks into quantum circuits (spinnet.circuits/blocks).
 circuits = ["pennylane>=0.38"]
 # Better contraction paths for large, high-treewidth networks.
 kahypar = ["kahypar>=1.3"]
 # Everything above.
-all = ["spinnet-mi[engine,circuits,kahypar]"]
+all = ["spinnet[engine,circuits,kahypar]"]
 
 # Development-only tooling (PEP 735): not installable by users as extras.
 # uv sync --group dev / --group docs, or pip install --group docs (pip >= 25.1).
@@ -51,4 +51,4 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/spinnet_mi"]
+packages = ["src/spinnet"]

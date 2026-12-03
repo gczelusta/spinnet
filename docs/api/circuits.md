@@ -1,3 +1,3 @@
-# `spinnet_mi.circuits`
+# `spinnet.circuits`
 
-::: spinnet_mi.circuits
+::: spinnet.circuits

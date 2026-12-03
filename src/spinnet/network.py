@@ -1,7 +1,7 @@
 """
 Building and contracting the spin-network tensor network.
 
-Conventions (shared by the whole package, including `spinnet_mi.engine`):
+Conventions (shared by the whole package, including `spinnet.engine`):
 - nodes are labelled 0..N-1; each 4-valent node contributes one iota tensor
   with an open qubit index 'k{i}' and four leg slots;
 - a *leg index* is 4*node + slot, slot in {0, 1, 2, 3}, assigned to the edges

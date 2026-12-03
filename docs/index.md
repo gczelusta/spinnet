@@ -1,7 +1,9 @@
-# spinnet-mi
+# spinnet
 
-Exact **intertwiner mutual information** of flat spin-network states in loop
-quantum gravity, computed by tensor-network contraction with an optional
+Exact **quantum-information and quantum-geometry structure** of flat
+spin-network states in loop quantum gravity (intertwiner mutual information,
+entanglement, correlations of the quantum tetrahedra), computed from exact
+reduced density matrices by tensor-network contraction with an optional
 **graph-symmetry (automorphism-orbit) reduction**.
 
 ## Physics setting
@@ -45,7 +47,7 @@ automorphism-covariance proposition behind the reduction. See
 
 ```python
 import networkx as nx
-import spinnet_mi as sm
+import spinnet as sm
 
 G = nx.circulant_graph(12, [1, 5])          # wreath graph W(6,2), 4-regular
 

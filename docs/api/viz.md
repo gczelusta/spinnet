@@ -1,3 +1,3 @@
-# `spinnet_mi.viz`
+# `spinnet.viz`
 
-::: spinnet_mi.viz
+::: spinnet.viz

@@ -1,5 +1,5 @@
 """
-Comprehensive test run of spinnet-mi (the "sample input and output" of the CPC
+Comprehensive test run of spinnet (the "sample input and output" of the CPC
 Program Library submission).
 
 Input : testrun/input/test_graphs.txt  (one `name graph6` per line)
@@ -37,8 +37,8 @@ import time
 import networkx as nx
 import numpy as np
 
-import spinnet_mi as sm
-from spinnet_mi.symmetry import _autgrp, pair_orbit_reps
+import spinnet as sm
+from spinnet.symmetry import _autgrp, pair_orbit_reps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOL = 1e-10
@@ -186,7 +186,7 @@ def run_engine() -> None:
     try:
         from sympy import Rational
 
-        from spinnet_mi.engine import Wigner4j
+        from spinnet.engine import Wigner4j
     except ImportError:
         out("   sympy not installed -- SKIPPED")
         return
@@ -210,7 +210,7 @@ def main() -> int:
     args = ap.parse_args()
 
     t0 = time.perf_counter()
-    out(f"spinnet-mi {sm.__version__} test run")
+    out(f"spinnet {sm.__version__} test run")
     for name, G in load_graphs(args.input):
         run_graph(name, G)
     run_rdms()

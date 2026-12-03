@@ -6,14 +6,14 @@ of the graph (0..4 -> blocks A..E). A block prepares the node's 4-valent j=1/2
 intertwiner and entangles it with the wires of the links already present,
 consuming d incoming link wires and creating `NEW_QUBITS[d]` fresh ones; the
 wires of the incoming links other than the node's own k wire are afterwards
-postselected on |0> (see `spinnet_mi.circuits`).
+postselected on |0> (see `spinnet.circuits`).
 
 Every block acts on the same 5-wire layout in the A/B case and 4 wires in the
 C/D/E case; the wire order expected by each `circX(wires=...)` is fixed by
 `circuits.LAYOUT`, which was recovered numerically by matching each block's
 tensor against block A's.
 
-Importing this module requires PennyLane (`pip install "spinnet-mi[circuits]"`);
+Importing this module requires PennyLane (`pip install "spinnet[circuits]"`);
 nothing else in the package imports it at module level.
 """
 
@@ -168,7 +168,7 @@ def circAA(wires):
     """Variant of `circA` with the flips applied before the controlled gates.
 
     Not equivalent to `circA` (the X gates change what the CRYs control on) and
-    not used by `spinnet_mi.circuits`; kept from the original block definitions.
+    not used by `spinnet.circuits`; kept from the original block definitions.
     """
     _fresh_intertwiner_alt(wires)
 

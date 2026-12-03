@@ -1,5 +1,5 @@
 """
-Regression tests for spinnet-mi.
+Regression tests for spinnet.
 
 Runnable without pytest:  python tests/test_mi.py
 (also collectable by pytest).
@@ -16,7 +16,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 import networkx as nx
 import numpy as np
 
-import spinnet_mi as sm
+import spinnet as sm
 
 K5_EDGE_MI = 0.122613  # known uniform edge MI of K5 (bits), see the paper
 
@@ -392,7 +392,7 @@ def test_get_state_tensor_axis_order_at_n_ge_10():
     `sorted(net.outer_inds())` is lexicographic, so from N = 11 on it puts
     'k10' between 'k1' and 'k2' and silently permutes the state's axes.
     """
-    from spinnet_mi.network import contract_state, index_sort_key
+    from spinnet.network import contract_state, index_sort_key
 
     assert sorted(["k0", "k10", "k2", "m3_4", "m12_4"], key=index_sort_key) == \
         ["k0", "k2", "k10", "m3_4", "m12_4"]
@@ -414,7 +414,7 @@ def test_engine_optional():
         return
     from sympy import Rational
 
-    from spinnet_mi.engine import Wigner4j
+    from spinnet.engine import Wigner4j
     iota = Wigner4j(*([Rational(1, 2)] * 4)).tensor_numeric()
     assert iota.shape == (2, 2, 2, 2, 2)
     gram = np.einsum('kabcd,labcd->kl', np.conj(iota), iota)
@@ -459,7 +459,7 @@ def test_engine_spins_and_holonomies_follow_input_order():
 
     from sympy import Rational, cos, sin
 
-    from spinnet_mi.engine import Holonomy, SpinNetwork
+    from spinnet.engine import Holonomy, SpinNetwork
     edges, spins = _mixed_spin_k5()
     # a non-trivial holonomy on one spin-1/2 link, identity elsewhere
     t = Rational(1, 3)
@@ -646,7 +646,7 @@ def test_engine_multigraph_matches_flat_state():
         return
     from sympy import Rational
 
-    from spinnet_mi.engine import Holonomy, SpinNetwork
+    from spinnet.engine import Holonomy, SpinNetwork
     edges = [(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1)
     j = Rational(1, 2)
     sn = SpinNetwork(edges, [j] * len(edges), [Holonomy(j, 1, 0) for _ in edges])
@@ -692,7 +692,7 @@ def test_circuit_multigraph_and_loops():
 
 
 # ---------------------------------------------------------------------------
-# Concurrence (spinnet_mi.entanglement)
+# Concurrence (spinnet.entanglement)
 # ---------------------------------------------------------------------------
 def _concurrence_reference(rho):
     """Independent textbook formula: eigenvalues of rho rho~ (non-Hermitian)."""
@@ -956,7 +956,7 @@ def test_geometry_operators():
     assert np.abs(gram - np.eye(3)).max() < 1e-12
     assert all(np.abs(e @ e - np.eye(2)).max() < 1e-12 for e in f)
     try:
-        from spinnet_mi.engine import Wigner4j
+        from spinnet.engine import Wigner4j
     except ImportError:
         print("  (j = 1 part skipped: sympy not installed)")
         return

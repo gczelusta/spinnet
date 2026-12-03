@@ -1,3 +1,3 @@
-# `spinnet_mi.symmetry`
+# `spinnet.symmetry`
 
-::: spinnet_mi.symmetry
+::: spinnet.symmetry
