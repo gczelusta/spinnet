@@ -1352,6 +1352,146 @@ def test_symmetric_warns_with_holonomies():
     assert not warns(lambda: sn.rdm_structure(flat, G, symmetric=True))
 
 
+
+def _raises(exc, f, *args, **kwargs):
+    try:
+        f(*args, **kwargs)
+    except exc:
+        return True
+    return False
+
+
+def test_edges_to_pairs_rejects_overflow_and_bad_labels():
+    # a fifth link end at node 0 used to spill silently into node 1's slots
+    assert _raises(ValueError, sn.edges_to_pairs, [(0, 1)] * 5, N=2)
+    assert _raises(ValueError, sn.edges_to_pairs, [(0, 0)] * 3, N=1)
+    assert _raises(IndexError, sn.edges_to_pairs, [(0, 2)], N=2)
+    assert _raises(IndexError, sn.edges_to_pairs, [(-1, 0)], N=2)
+    assert sn.edges_to_pairs([(0, 1)], N=2) == [(0, 4)]           # open slots are fine
+
+
+def test_holonomy_given_twice_raises():
+    G = nx.complete_graph(5)
+    for bad in ({(0, 1): _rx(0.3), (1, 0): _rx(-0.3)},):
+        try:
+            sn.holonomy_network(G, bad)
+        except ValueError as err:
+            assert "more than once" in str(err), err
+        else:
+            raise AssertionError(f"accepted {bad}")
+    M = _multigraph([(0, 1), (0, 1), (0, 2), (0, 3), (1, 2), (1, 3),
+                     (2, 3), (2, 4), (3, 4), (4, 4)])
+    try:                                    # keyed and bare key for the single link 0-2
+        sn.holonomy_network(M, {(0, 2, 0): _rx(0.3), (0, 2): _rx(0.3)})
+    except ValueError as err:
+        assert "more than once" in str(err), err
+    else:
+        raise AssertionError("keyed + bare key accepted")
+
+
+def test_concurrence_bound_with_trivial_side_is_zero():
+    rng = np.random.default_rng(3)
+    a = rng.normal(size=(4, 4)) + 1j * rng.normal(size=(4, 4))
+    rho = a @ a.conj().T
+    for dims in ((1, 4), (4, 1)):
+        assert sn.concurrence_lower_bound_from_rho(rho, dims=dims) == 0.0
+        assert sn.concurrence_lower_bound_from_rho(rho, dims=dims, return_parts=True)["bound"] == 0.0
+
+
+def test_i_concurrence_rejects_whole_network_and_bad_nodes():
+    G = nx.complete_graph(5)
+    net = sn.flat_network(G)
+    psi = sn.contract_state(net)
+    for A in (range(5), [0, 7], [-1]):
+        assert _raises(ValueError, sn.i_concurrence, net, list(A)), A
+        assert _raises(ValueError, sn.i_concurrence_from_state, psi, list(A)), A
+    assert abs(sn.i_concurrence(net, [0, 1, 2, 3]) - sn.i_concurrence(net, [4])) < 1e-12
+
+
+def test_viz_accepts_canonical_keys_and_empty_entropies():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    G = nx.Graph()
+    G.add_nodes_from([4, 3, 2, 1, 0])
+    G.add_edges_from(nx.complete_graph(5).edges())
+    assert any(u > v for u, v in G.edges())          # edges() orientation != canonical
+    canonical = sn.mi_from_rdms(sn.rdm_structure(sn.flat_network(G), G))
+    assert all(a < b for a, b in canonical)
+    plt.figure()
+    sn.draw_pair_structure(G, canonical)
+    assert _raises(KeyError, sn.draw_pair_structure, G, {})
+    plt.close("all")
+
+    K = nx.complete_graph(5)
+    regs = [[0], [1, 2], [3]]
+    en, S = sn.region_structure_from_graph(K, regs, entropies=False)
+    assert S == {}
+    plt.figure()
+    sn.draw_region_structure(K, regs, en, S)                       # {} = no entropies
+    sn.draw_region_structure(K, regs, {(j, i): v for (i, j), v in en.items()}, None)
+    plt.close("all")
+
+    import warnings
+    with tempfile.TemporaryDirectory() as d, warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        path = sn.mi_to_json(sn.mi_from_graph(K), N=5, gi=0, folder=d)
+        assert path is not None and os.path.exists(path)
+
+
+def test_engine_normalize_flag_and_complex_symbolic_norm():
+    try:
+        import sympy  # noqa: F401
+    except ImportError:
+        print("  (sympy not installed -- engine normalisation test skipped)")
+        return
+    from sympy import I, Rational
+
+    from spinnet.engine import Holonomy, SpinNetwork
+    j = Rational(1, 2)
+    edges = [(0, 1)] * 4                                     # two nodes, four links
+    hol = [Holonomy(j, Rational(3, 5), Rational(4, 5) * I),
+           Holonomy(j, Rational(5, 13) * I, Rational(12, 13)),
+           Holonomy(j, Rational(3, 5) * I, Rational(4, 5)),
+           Holonomy(j, Rational(1), Rational(0))]
+    snet = SpinNetwork(edges, [j] * 4, hol)
+    raw = np.asarray(snet.state_vector(normalize=False), dtype=complex)
+    unit = np.asarray(snet.state_vector(), dtype=complex)
+    assert np.iscomplexobj(unit) and abs(np.linalg.norm(unit) - 1) < 1e-12
+    assert abs(np.linalg.norm(raw) - 1) > 1e-3                # raw contraction, not normalised
+    assert np.allclose(raw / np.linalg.norm(raw), unit, atol=1e-12)
+    # the cache no longer pins the first call's normalisation
+    assert np.allclose(snet.state_vector(normalize=False), raw, atol=1e-14)
+    q = snet.state_quimb(normalize=False).to_dense(("k_0", "k_1"))
+    assert np.allclose(q, raw, atol=1e-14)
+    # symbolic state: unit norm with complex amplitudes (|R_i|^2, not R_i^2)
+    R = np.array(snet.tensor_network_contracted_symbolic().tolist(), dtype=complex).ravel()
+    assert abs(np.linalg.norm(R) - 1) < 1e-12
+    assert _same_state(R, unit)
+
+
+def test_rdm_checkpoint_rejects_other_state():
+    G = nx.complete_graph(5)
+    hol_a = {(0, 1): _rx(0.4)}
+    hol_b = {(0, 1): _rx(0.9)}
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "k5.npz")
+        sn.rdm_structure(sn.flat_network(G), G, save_path=path)
+        _, meta = sn.load_rdms(path)
+        assert meta["state_fingerprint"] == "flat"
+        assert _raises(ValueError, sn.rdm_structure,
+                       sn.holonomy_network(G, hol_a), G, save_path=path)
+        sn.rdm_structure(sn.flat_network(G), G, save_path=path)          # same state resumes
+
+        path = os.path.join(d, "k5h.npz")
+        first = sn.rdm_structure(sn.holonomy_network(G, hol_a), G, save_path=path)
+        again = sn.rdm_structure(sn.holonomy_network(G, hol_a), G, save_path=path)
+        assert all(np.allclose(first[k], again[k]) for k in first)
+        assert _raises(ValueError, sn.rdm_structure,
+                       sn.holonomy_network(G, hol_b), G, save_path=path)
+        assert _raises(ValueError, sn.rdm_structure, sn.flat_network(G), G, save_path=path)
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items())
              if name.startswith("test_") and callable(fn)]

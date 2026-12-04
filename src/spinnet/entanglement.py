@@ -686,8 +686,8 @@ def concurrence_lower_bound_from_rho(rho: np.ndarray, positions: list[int] = Non
     Caveats:
         - Only a lower bound: zero proves nothing, and for two qubits it is
           never above the exact Wootters value (concurrence_from_rho).
-        - With dims where min(dA, dB) = 1, m (m - 1) = 0 and the formula
-          divides by zero (ZeroDivisionError).
+        - With min(dA, dB) = 1 there is no entanglement and the bound is 0
+          (the formula's prefactor is undefined there).
     '''
     t = _bipartite(rho, positions, n_sites, dims)
     dA, dB = t.shape[0], t.shape[1]
@@ -697,7 +697,10 @@ def concurrence_lower_bound_from_rho(rho: np.ndarray, positions: list[int] = Non
     R = t.transpose(0, 2, 1, 3).reshape(dA * dA, dB * dB)
     real = float(np.linalg.svd(R, compute_uv=False).sum())
     m = min(dA, dB)
-    bound = max(0.0, np.sqrt(2.0 / (m * (m - 1))) * (max(ppt, real) - 1.0))
+    # A side of dimension 1 carries no entanglement (every state is a product
+    # with it); the formula's prefactor would divide by zero there.
+    bound = (0.0 if m < 2 else
+             max(0.0, np.sqrt(2.0 / (m * (m - 1))) * (max(ppt, real) - 1.0)))
     if return_parts:
         return {"bound": float(bound), "ppt_norm": ppt, "realignment_norm": real}
     return float(bound)
@@ -727,6 +730,46 @@ def i_concurrence_from_rho(rho_A: np.ndarray) -> float:
     return float(np.sqrt(max(0.0, 2.0 * (1.0 - np.real(np.trace(rho_A @ rho_A))))))
 
 
+def _proper_subset(A, n_nodes: int) -> list[int]:
+    '''
+    Validate the node set A of a bipartition A : rest of an n_nodes network.
+
+    Args:
+        A (iterable[int]): node set (duplicates are dropped).
+        n_nodes (int): number of nodes N of the network.
+
+    Returns:
+        list[int]: sorted(set(A)).
+
+    Raises:
+        ValueError: if A is empty, has a node outside 0..N-1, or is the whole
+            network (no rest to be entangled with).
+    '''
+    A = sorted(set(A))
+    if not A:
+        raise ValueError("A must be non-empty")
+    bad = [v for v in A if not 0 <= v < n_nodes]
+    if bad:
+        raise ValueError(f"nodes {bad} are outside 0..{n_nodes - 1}")
+    if len(A) == n_nodes:
+        raise ValueError("A is the whole network: the bipartition A : rest "
+                         "needs a non-empty rest")
+    return A
+
+
+def _n_nodes(inds) -> int:
+    '''
+    Number of nodes of a state, counted from its open qubit indices k0, k1, ...
+
+    Args:
+        inds (iterable[str]): open (outer) index names.
+
+    Returns:
+        int: the number of indices named k<digits>.
+    '''
+    return sum(1 for ix in inds if ix[:1] == 'k' and ix[1:].isdigit())
+
+
 def i_concurrence_from_state(psi: qtn.Tensor, A: list[int]) -> float:
     '''
     Concurrence between the node set A and the rest of the network (pure
@@ -735,22 +778,22 @@ def i_concurrence_from_state(psi: qtn.Tensor, A: list[int]) -> float:
     Args:
         psi (qtn.Tensor): dense state with open indices k0..k{N-1}, as
             returned by network.contract_state.
-        A (list[int]): node set (non-empty; duplicates are dropped).
+        A (list[int]): node set (non-empty, a proper subset of the nodes;
+            duplicates are dropped).
 
     Returns:
         float: concurrence sqrt(2 (1 - Tr rho_A^2)) of the bipartition
             A : rest, in [0, sqrt(2 (1 - 2^-|A|))].
 
     Raises:
-        ValueError: if A is empty.
+        ValueError: if A is empty, has a node outside the network, or is the
+            whole network.
 
     Caveats:
         - rho_A is a dense 2^|A| x 2^|A| matrix; pass the smaller side (the
           value is the same for A and its complement).
     '''
-    A = sorted(set(A))
-    if not A:
-        raise ValueError("A must be non-empty")
+    A = _proper_subset(A, _n_nodes(psi.inds))
     return i_concurrence_from_rho(rho_from_state(psi, A))
 
 
@@ -763,8 +806,8 @@ def i_concurrence(net: qtn.TensorNetwork, A: list[int], optimize=None,
 
     Args:
         net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
-        A (list[int]): node set (non-empty, not the whole network; duplicates
-            are dropped).
+        A (list[int]): node set (non-empty, a proper subset of the nodes;
+            duplicates are dropped).
         optimize (str or cotengra optimizer): contraction path
             (default: get_path_optimizer()).
         ask_before_contract (bool): print the contraction cost and ask first
@@ -777,16 +820,15 @@ def i_concurrence(net: qtn.TensorNetwork, A: list[int], optimize=None,
             A : rest, in [0, sqrt(2 (1 - 2^-|A|))].
 
     Raises:
-        ValueError: if A is empty, or if `net` carries holonomies and its
-            state vanishes.
+        ValueError: if A is empty, has a node outside the network or is the
+            whole network, or if `net` carries holonomies and its state
+            vanishes.
 
     Caveats:
-        - No size cap: rho_A is a dense 2^|A| x 2^|A| matrix; the whole
-          network is not rejected and gives 0 at full 4^N cost.
+        - No size cap: rho_A is a dense 2^|A| x 2^|A| matrix; pass the
+          smaller side (the value is the same for A and its complement).
     '''
-    A = sorted(set(A))
-    if not A:
-        raise ValueError("A must be non-empty")
+    A = _proper_subset(A, _n_nodes(net.outer_inds()))
     if optimize is None:
         optimize = get_path_optimizer()
     return i_concurrence_from_rho(partial_trace(net, A, optimize=optimize,

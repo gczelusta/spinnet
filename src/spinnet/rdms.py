@@ -37,6 +37,7 @@ Typical use:
     c  = expect(rdms[(0, 1)], np.kron(sz, sz))  # <sigma_z sigma_z> on the edge
 """
 
+import hashlib
 import json
 import os
 
@@ -45,7 +46,7 @@ import numpy as np
 import quimb.tensor as qtn
 
 from .entropy import _rho_fn, entropy_from_rho
-from .network import adjacent_pairs, is_simple, reduce_rho
+from .network import HOLONOMY_TAG, _has_holonomies, adjacent_pairs, is_simple, reduce_rho
 from .symmetry import _autgrp, _warn_if_holonomies, pair_orbit_reps
 
 
@@ -113,6 +114,39 @@ def _graph_record(G: nx.Graph) -> dict:
     return {"multigraph_edges": [[int(e[0]), int(e[1])] for e in G.edges()]}
 
 
+def _state_fingerprint(net: qtn.TensorNetwork) -> str:
+    '''
+    Short identifier of the link states of a network, stored with an RDM
+    checkpoint so that a resume on the same graph but a different state is
+    rejected.
+
+    Args:
+        net (qtn.TensorNetwork): network for |Psi>.
+
+    Returns:
+        str: "flat" if no tensor carries HOLONOMY_TAG; otherwise "holonomy:"
+            followed by a SHA-256 digest of the tagged tensors (shapes and data
+            rounded to 12 decimals, in the network's tensor order; bond names
+            are random in quimb and are not used).
+
+    Caveats:
+        - The digest depends on how the network was built: the same holonomy
+          state with and without `simplify` gives different fingerprints.
+    '''
+    if not _has_holonomies(net):
+        return "flat"
+    h = hashlib.sha256()
+    for t in net.tensors:
+        if HOLONOMY_TAG not in t.tags:
+            continue
+        data = np.asarray(t.data, dtype=complex)
+        h.update(repr(data.shape).encode())
+        # + 0.0 turns -0.0 into 0.0, so equal values hash equally.
+        h.update(np.ascontiguousarray(np.round(data.real, 12) + 0.0).tobytes())
+        h.update(np.ascontiguousarray(np.round(data.imag, 12) + 0.0).tobytes())
+    return "holonomy:" + h.hexdigest()[:16]
+
+
 def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
                   symmetric: bool = False, optimize=None, dense_max_n: int = 27,
                   ask_before_contract: bool = False, progbar: bool = False,
@@ -174,22 +208,28 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
             the result even if the current call would not have computed them,
             so a checkpoint is never truncated by a narrower re-run.
         meta (dict): extra metadata to store in the file (see save_rdms).
+            The key `state_fingerprint` is set here (see Caveats).
 
     Returns:
         dict[tuple[int, ...], np.ndarray]: canonical sorted node tuple ->
             unit-trace reduced density matrix ((v,): 2x2, (a, b) with a < b: 4x4).
 
     Raises:
-        ValueError: if `save_path` holds RDMs of a different graph.
+        ValueError: if `save_path` holds RDMs of a different graph, or of a
+            different state on the same graph (other holonomies, or flat vs
+            holonomies).
 
     Caveats:
         - symmetric=True returns orbit representatives only: spectra are
           right, but they are NOT valid for operator expectations elsewhere
           in the orbit (use `orbit_map` / `mi_from_rdms(..., G=G)`).
         - symmetric=True is wrong in general with holonomies (it warns).
-        - Resuming checks only the graph, not the state: a checkpoint of a
-          different state on the same graph (other holonomies) is mixed in
-          silently. A file saved without a graph is not checked at all.
+        - Resuming compares the graph and a fingerprint of the holonomies
+          (`state_fingerprint`: "flat" or a digest of the holonomy link
+          tensors). The digest depends on how the network was built, so the
+          same holonomy state with a different `simplify` is rejected too.
+          Files without a graph or fingerprint (saved directly with
+          `save_rdms`, or by an older version) skip those checks.
         - The matrices are in a basis fixed by the edge order of G; keep G
           (or save it with the file) to interpret them.
     '''
@@ -203,6 +243,7 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
         orbit_rep = pair_orbit_reps(pairs, generators)
         pairs = sorted(set(orbit_rep.values()))
 
+    meta = {**(meta or {}), "state_fingerprint": _state_fingerprint(net)}
     out: dict[tuple[int, ...], np.ndarray] = {}
     if save_path is not None and resume and os.path.exists(_npz_path(save_path)):
         out, old_meta = load_rdms(_npz_path(save_path))
@@ -214,6 +255,13 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
                 f"({old!r} != {new!r}); the qubit basis is defined relative to "
                 "the graph, so they cannot be mixed. "
                 "Use another path or resume=False.")
+        old_fp = old_meta.get("state_fingerprint")
+        if old_fp is not None and old_fp != meta["state_fingerprint"]:
+            raise ValueError(
+                f"{_npz_path(save_path)} holds RDMs of a different state on this "
+                f"graph (state fingerprint {old_fp!r} != "
+                f"{meta['state_fingerprint']!r}: other holonomies, or a network "
+                "built differently). Use another path or resume=False.")
         pairs = [pair for pair in pairs if pair not in out]
 
     # Contract the state only if there is anything left to do (this is the
@@ -242,7 +290,7 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
             n_new += 1
             if (save_path is not None and checkpoint_every > 0
                     and n_new % checkpoint_every == 0):
-                save_rdms(save_path, out, G=G, complete=False, **(meta or {}))
+                save_rdms(save_path, out, G=G, complete=False, **meta)
 
         # Nodes reached by no computed pair: isolated ones in the plain case,
         # and whole node orbits untouched by a pair representative in the
@@ -259,7 +307,7 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
         # Also runs on KeyboardInterrupt / error: whatever was contracted is
         # saved, and the file stays a valid (partial) set of RDMs.
         if save_path is not None:
-            save_rdms(save_path, out, G=G, complete=completed, **(meta or {}))
+            save_rdms(save_path, out, G=G, complete=completed, **meta)
     return out
 
 

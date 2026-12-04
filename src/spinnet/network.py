@@ -82,15 +82,16 @@ def edges_to_pairs(edges: list[tuple[int, int]], N: int = None) -> list[tuple[in
             `edges`; the first leg is at u, the second at v.
 
     Raises:
-        IndexError: if a node label is >= N.
+        IndexError: if a node label is outside 0..N-1.
+        ValueError: if a node has more than 4 link ends (a self-loop counts
+            twice).
 
     Caveats:
         - The slot order, hence the wiring and each node's qubit basis, is
           fixed by the edge-list order: reordering the edges changes the state
           by local unitaries (MI unchanged, state vectors and RDM entries not).
-        - Nodes must be integers 0..N-1. Valence is not checked: a node with
-          more than 4 edges silently overflows into the next node's slots
-          (validate with `check_four_valent` first).
+        - Nodes must be integers 0..N-1. Fewer than 4 link ends is allowed
+          (open slots); use `check_four_valent` for a closed 4-valent graph.
 
     Usage example:
         >>> edges_to_pairs([(0, 1), (0, 4), (0, 3), (0, 2), (1, 2), (1, 4), (1, 3), (2, 4), (2, 3), (3, 4)])
@@ -105,12 +106,19 @@ def edges_to_pairs(edges: list[tuple[int, int]], N: int = None) -> list[tuple[in
     pairs = []
     for e in edges:
         u, v = int(e[0]), int(e[1])
+        for x in (u, v):
+            if not 0 <= x < N:
+                raise IndexError(f"node {x} of edge {tuple(e)} is outside 0..{N - 1}")
         # Take the slot at u before taking the one at v: for a self-loop (u == v)
         # the two ends must occupy two different slots of the same node.
         p = 4 * u + counter[u]
         counter[u] += 1
         q = 4 * v + counter[v]
         counter[v] += 1
+        for x in (u, v):
+            if counter[x] > 4:
+                raise ValueError(f"node {x} has more than 4 link ends (edge {tuple(e)}); "
+                                 "a spin-network node is 4-valent")
         pairs.append((p, q))
     return pairs
 
@@ -316,12 +324,9 @@ def _resolve_holonomies(G: nx.Graph, holonomies: dict, links: list) -> list:
 
     Raises:
         ValueError: for a key that matches no link, a bare key on parallel
-            links, or a value that is not a 2x2 unitary matrix (atol 1e-10).
-
-    Caveats:
-        - Giving one link's holonomy twice (as (u, v) and (v, u), or keyed and
-          bare) raises ValueError with the misleading "links not in the graph"
-          message: only the first match is used, the other counts as unknown.
+            links, one link's holonomy given more than once (as (u, v) and
+            (v, u), or keyed and bare), or a value that is not a 2x2 unitary
+            matrix (atol 1e-10).
     '''
     if not holonomies:
         return [None] * len(links)
@@ -329,24 +334,29 @@ def _resolve_holonomies(G: nx.Graph, holonomies: dict, links: list) -> list:
     out = []
     for e in links:
         a, b, rest = e[0], e[1], tuple(e[2:])
-        h = None
-        for key, inverse in (((a, b) + rest, False), ((b, a) + rest, True)):
-            if rest and key in holonomies:
-                h, used = (holonomies[key], inverse), used | {key}
-                break
-        if h is None:
-            for key, inverse in (((a, b), False), ((b, a), True)):
-                if key in holonomies:
-                    if G.number_of_edges(a, b) > 1:
-                        raise ValueError(
-                            f"holonomy given for {key} but there are "
-                            f"{G.number_of_edges(a, b)} links between them; "
-                            "key parallel links as (u, v, key)")
-                    h, used = (holonomies[key], inverse), used | {key}
-                    break
-        if h is None:
+        # Every key that names this link: keyed (multigraph) forms first, then
+        # bare (u, v) forms; each in both orientations (a self-loop has one).
+        keyed = [((a, b) + rest, False), ((b, a) + rest, True)] if rest else []
+        bare = [((a, b), False), ((b, a), True)]
+        found, seen = [], set()
+        for key, inverse in keyed + bare:
+            if key in holonomies and key not in seen:
+                seen.add(key)
+                found.append((key, inverse))
+        if any(len(key) == 2 for key, _ in found) and G.number_of_edges(a, b) > 1:
+            raise ValueError(
+                f"holonomy given for {(a, b)} but there are "
+                f"{G.number_of_edges(a, b)} links between them; "
+                "key parallel links as (u, v, key)")
+        if len(found) > 1:
+            raise ValueError(f"holonomy of link {e} given more than once, as "
+                             f"{[key for key, _ in found]}; give it once")
+        if not found:
             out.append(None)
             continue
+        key, inverse = found[0]
+        used.add(key)
+        h = (holonomies[key], inverse)
         m = np.asarray(h[0], dtype=complex)
         if m.shape != (2, 2) or not np.allclose(m @ m.conj().T, np.eye(2), atol=1e-10):
             raise ValueError(f"holonomy of link {e} must be a 2x2 unitary matrix")

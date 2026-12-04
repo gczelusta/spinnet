@@ -788,8 +788,7 @@ class SpinNetwork:
             self.G.add_edge(u, v, spin=spin, h=h)
         self._tensor_network = None
         self._tensor_network_contracted_symbolic = None
-        self._state_quimb = None
-        self._state_vector = None
+        self._state_raw = None      # un-normalised contraction, see state_quimb
 
     def _pairs(self) -> list[tuple[int, int]]:
         '''
@@ -887,7 +886,7 @@ class SpinNetwork:
 
         Returns:
             sympy Array of shape (num_k_0, num_k_1, ..., num_k_{N-1}): exact
-                amplitudes, divided by sqrt(sum of squared amplitudes).
+                amplitudes, divided by the norm sqrt(sum |R_i|^2).
 
         Raises:
             ValueError: (from contract_network) if a holonomy's dimension does
@@ -895,8 +894,6 @@ class SpinNetwork:
                 52 labels.
 
         Caveats:
-            - The norm is sqrt(sum R_i^2) WITHOUT complex conjugation: the result
-              is unit-norm only for real amplitudes (real holonomies).
             - Exact symbolic contraction: cost grows fast with spins and N.
         """
         if self._tensor_network_contracted_symbolic is not None:
@@ -924,7 +921,7 @@ class SpinNetwork:
 
         R = contract_network(T_list, pairs, H=H_list)
         R = Array(R.tolist())
-        norm = sqrt(np.dot(flatten(R),flatten(R)))
+        norm = sqrt(sum(x * conjugate(x) for x in flatten(R)))
         R = R / norm
         self._tensor_network_contracted_symbolic = R
         return self._tensor_network_contracted_symbolic
@@ -933,7 +930,8 @@ class SpinNetwork:
     def state_quimb(self, normalize : bool =True) -> qtn.Tensor:
         '''
         Contract the tensor network to obtain the spin network state as a quimb Tensor object.
-        If already computed, return the cached version.
+        The contraction is done once and cached (un-normalised); `normalize`
+        is applied on every call.
 
         Args:
             normalize (bool): Whether to normalize the state. Default is True.
@@ -941,33 +939,23 @@ class SpinNetwork:
         Returns:
             qtn.Tensor: Spin network state as a quimb Tensor object, with open
                 indices k_0 .. k_{N-1}; float64 or complex128 (complex if some
-                holonomy tensor is).
-
-        Caveats:
-            - The cache ignores `normalize`: whatever the first call produced is
-              returned by every later call.
-            - N is taken as num_tensors // 3, which assumes a closed 4-valent
-              network (N node tensors + 2N link tensors).
+                holonomy tensor is). Unit norm if `normalize`, else the raw
+                contraction of `tensor_network()`.
         '''
-        if self._state_quimb is None:
-            if self._tensor_network is None:
-                self.tensor_network()
-            N = self._tensor_network.num_tensors//3
-            state = self._tensor_network.contract(optimize='auto-hq')
-            
-            if normalize:
-                nodes=('k_'+str(i) for i in range(N))
-                state_tensor = state.to_dense(nodes)
-                dot = (state_tensor.conj() * state_tensor).sum()
-                norm = np.sqrt(np.real(dot))
-                state = state / norm
-            self._state_quimb = state
-        return self._state_quimb
-    
+        if self._state_raw is None:
+            self._state_raw = self.tensor_network().contract(optimize='auto-hq')
+        state = self._state_raw
+        if normalize:
+            nodes = ('k_'+str(i) for i in range(self.G.number_of_nodes()))
+            state_tensor = state.to_dense(nodes)
+            dot = (state_tensor.conj() * state_tensor).sum()
+            state = state / np.sqrt(np.real(dot))
+        return state
+
     def state_vector(self, normalize : bool =True) -> np.ndarray:
         '''
-        Return the spin network state as a dense numpy array (state vector).
-        If already computed, return the cached version.
+        Return the spin network state as a dense numpy array (state vector),
+        from the cached contraction of `state_quimb`.
 
         Args:
             normalize (bool): Whether to normalize the state. Default is True.
@@ -975,22 +963,12 @@ class SpinNetwork:
         Returns:
             np.ndarray: Spin network state as a dense numpy array: 1-D, length
                 num_k_0 * ... * num_k_{N-1}, the k-indices fused with node 0 most
-                significant; float64 or complex128.
-
-        Caveats:
-            - `normalize=False` does not give the raw state: it calls
-              `state_quimb()` with its default normalize=True unless that was
-              already cached. The cache also ignores `normalize` on later calls.
+                significant; float64 or complex128. Unit norm if `normalize`,
+                else the raw contraction.
         '''
-        if self._state_vector is None:
-            if self._state_quimb is None:
-                self.state_quimb()
-            N = self._tensor_network.num_tensors//3
-            nodes=('k_'+str(i) for i in range(N))
-            state = self._state_quimb.to_dense(nodes)
-            if normalize:
-                dot = (state.conj() * state).sum()
-                norm = np.sqrt(np.real(dot))
-                state = state / norm
-            self._state_vector = state
-        return self._state_vector
+        nodes = ('k_'+str(i) for i in range(self.G.number_of_nodes()))
+        state = self.state_quimb(normalize=False).to_dense(nodes)
+        if normalize:
+            dot = (state.conj() * state).sum()
+            state = state / np.sqrt(np.real(dot))
+        return state

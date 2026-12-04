@@ -12,6 +12,29 @@ import numpy as np
 from .network import adjacent_pairs
 
 
+def _pair_value(values: dict, u: int, v: int) -> float:
+    '''
+    Value of the unordered pair {u, v} in a pair dict keyed in either
+    orientation: `G.edges()` orientation (*_structure) or canonical (*_from_rdms).
+
+    Args:
+        values (dict[tuple[int, int], float]): pair structure.
+        u (int): first node (or region index).
+        v (int): second node (or region index).
+
+    Returns:
+        float: values[(u, v)] if present, else values[(v, u)].
+
+    Raises:
+        KeyError: if neither orientation is a key of `values`.
+    '''
+    if (u, v) in values:
+        return values[(u, v)]
+    if (v, u) in values:
+        return values[(v, u)]
+    raise KeyError(f"no value for the pair {(u, v)} (in either orientation)")
+
+
 def draw_pair_structure(G: nx.Graph, values: dict[tuple[int, int], float],
                         scale: float = 20, full: bool = False, pos=None) -> None:
     '''
@@ -25,8 +48,9 @@ def draw_pair_structure(G: nx.Graph, values: dict[tuple[int, int], float],
         G (nx.Graph or nx.MultiGraph): graph to be drawn. Each pair of adjacent
             nodes is drawn once with its value (parallel links and self-loops of
             a multigraph are not drawn separately).
-        values (dict[tuple[int, int], float]): pair structure, keys as returned
-            by the *_structure functions (see network.adjacent_pairs).
+        values (dict[tuple[int, int], float]): pair structure, keyed in
+            G.edges() orientation (*_structure functions, see
+            network.adjacent_pairs) or canonically (*_from_rdms).
         scale (float): scaling factor for edge widths (line width =
             scale * value; default 20).
         full (bool): if True draw all node pairs (values must be a full
@@ -34,15 +58,16 @@ def draw_pair_structure(G: nx.Graph, values: dict[tuple[int, int], float],
         pos (dict): optional networkx layout (node -> position); networkx's
             default layout if None or empty.
 
+    Raises:
+        KeyError: if `values` has no entry (in either orientation) for a
+            drawn pair, e.g. a structure computed without `full` drawn with it.
+
     Caveats:
-        - `values[(u, v)]` is looked up in network.adjacent_pairs orientation:
-          canonically keyed dicts (*_from_rdms) raise KeyError when G.edges()
-          yields a pair (u, v) with u > v, as do structures missing a pair.
         - Nodes are drawn as 0..N-1, so G must be labelled 0..N-1.
     '''
     H = nx.Graph()
     H.add_nodes_from(range(G.number_of_nodes()))
-    H.add_weighted_edges_from([(u, v, scale * values[(u, v)])
+    H.add_weighted_edges_from([(u, v, scale * _pair_value(values, u, v))
                                for u, v in adjacent_pairs(G, full=full)])
     widths = [H[u][v]['weight'] for u, v in H.edges()]
     if pos:
@@ -69,7 +94,8 @@ def draw_region_structure(G: nx.Graph, regions: list[list[int]],
         values (dict[tuple[int, int], float]): {(i, j): value} for region
             indices, i < j (first output of region_structure).
         entropies (dict[int, float]): {i: S(R_i)}; equal disc sizes
-            (0.5 * node_scale) if None (default).
+            (0.5 * node_scale) if None (default) or empty (the {} returned by
+            region_structure(..., entropies=False)).
         pos (dict): node -> position. The default (spring layout, seed 0) may
             put a region's nodes far apart; a layout that follows the geometry
             of the graph gives meaningful region positions.
@@ -87,8 +113,6 @@ def draw_region_structure(G: nx.Graph, regions: list[list[int]],
         matplotlib.axes.Axes: the axes, with the axis frame turned off.
 
     Caveats:
-        - With region_structure(..., entropies=False) pass entropies=None, not
-          the returned {}: an empty dict raises KeyError.
         - The underlying graph is drawn as a simple graph: parallel links are
           merged and self-loops omitted.
     '''
@@ -110,16 +134,17 @@ def draw_region_structure(G: nx.Graph, regions: list[list[int]],
     Q = nx.Graph()
     Q.add_nodes_from(range(len(regions)))
     Q.add_edges_from(values)
-    sizes = ([node_scale * entropies[i] for i in Q] if entropies is not None
+    sizes = ([node_scale * entropies[i] for i in Q] if entropies
              else [0.5 * node_scale] * len(regions))
-    nx.draw_networkx_edges(Q, centre, ax=ax, width=[scale * values[e] for e in Q.edges()],
+    nx.draw_networkx_edges(Q, centre, ax=ax, width=[scale * _pair_value(values, *e) for e in Q.edges()],
                            alpha=0.7)
     nx.draw_networkx_nodes(Q, centre, ax=ax, node_size=sizes, alpha=0.6,
                            node_color=[colours(i % colours.N) for i in Q])
     nx.draw_networkx_labels(Q, centre, ax=ax, labels={i: f"R{i}" for i in Q})
     if edge_labels:
         nx.draw_networkx_edge_labels(Q, centre, ax=ax, font_size=8,
-                                     edge_labels={e: f"{values[e]:.3f}" for e in Q.edges()})
+                                     edge_labels={e: f"{_pair_value(values, *e):.3f}"
+                                                  for e in Q.edges()})
     ax.set_axis_off()
     return ax
 
@@ -216,11 +241,10 @@ def stats_of_mi(mis: dict[tuple[int, int], float]) -> str:
 
 
 def mi_to_json(mis: dict[tuple[int, int], float], N: int, gi: int,
-               full: bool = False, folder: str = ".") -> None:
+               full: bool = False, folder: str = ".") -> str:
     '''
     Deprecated alias of pair_structure_to_json with quantity="mi" (same
     filenames as before: `{folder}/mi[_full]_graph_N{N}_index{gi}.json`).
-    Writes that file and returns nothing.
 
     Args:
         mis (dict[tuple[int, int], float]): MI structure.
@@ -230,11 +254,13 @@ def mi_to_json(mis: dict[tuple[int, int], float], N: int, gi: int,
             False).
         folder (str): output directory (default: current directory).
 
+    Returns:
+        str: the path of the written file.
+
     Caveats:
         - Deprecated: emits a DeprecationWarning; use
           pair_structure_to_json(..., quantity="mi").
-        - Unlike pair_structure_to_json it returns None, not the file path.
     '''
     warnings.warn("mi_to_json is deprecated; use pair_structure_to_json(..., quantity='mi')",
                   DeprecationWarning, stacklevel=2)
-    pair_structure_to_json(mis, N, gi, full=full, folder=folder, quantity="mi")
+    return pair_structure_to_json(mis, N, gi, full=full, folder=folder, quantity="mi")
