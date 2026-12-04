@@ -1491,6 +1491,24 @@ def test_rdm_checkpoint_rejects_other_state():
                        sn.holonomy_network(G, hol_b), G, save_path=path)
         assert _raises(ValueError, sn.rdm_structure, sn.flat_network(G), G, save_path=path)
 
+        # save_rdms on its own also records the state (via the returned dict,
+        # or an explicit net), load -> save keeps it, and a resume checks it
+        net_a = sn.holonomy_network(G, hol_a)
+        rdms = sn.rdm_structure(net_a, G, full=True)
+        fp = rdms.state_fingerprint
+        assert fp.startswith("holonomy:")
+        p1 = sn.save_rdms(os.path.join(d, "plain"), rdms, G=G)
+        back, meta = sn.load_rdms(p1)
+        assert meta["state_fingerprint"] == fp and back.state_fingerprint == fp
+        p2 = sn.save_rdms(os.path.join(d, "again"), back, G=G)
+        assert sn.load_rdms(p2)[1]["state_fingerprint"] == fp
+        p3 = sn.save_rdms(os.path.join(d, "net"), dict(rdms), G=G, net=net_a)
+        assert sn.load_rdms(p3)[1]["state_fingerprint"] == fp
+        assert "state_fingerprint" not in sn.load_rdms(
+            sn.save_rdms(os.path.join(d, "bare"), dict(rdms), G=G))[1]
+        assert _raises(ValueError, sn.rdm_structure, sn.flat_network(G), G,
+                       full=True, save_path=p1)
+
 
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items())

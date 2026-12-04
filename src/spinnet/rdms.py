@@ -114,6 +114,36 @@ def _graph_record(G: nx.Graph) -> dict:
     return {"multigraph_edges": [[int(e[0]), int(e[1])] for e in G.edges()]}
 
 
+class _RDMDict(dict):
+    '''
+    A plain dict of RDMs that also remembers which state it was computed from,
+    so that `save_rdms` can store the state fingerprint without being given
+    the network.
+
+    Attributes:
+        state_fingerprint (str or None): `_state_fingerprint` of the network
+            the RDMs come from ("flat" or "holonomy:<digest>"); None if
+            unknown (e.g. a file saved by an older version).
+    '''
+    state_fingerprint = None
+
+
+def _with_fingerprint(rdms: dict, fingerprint) -> _RDMDict:
+    '''
+    Wrap RDMs in a `_RDMDict` carrying `fingerprint`.
+
+    Args:
+        rdms (dict): RDMs keyed by canonical node tuple.
+        fingerprint (str or None): state fingerprint to attach.
+
+    Returns:
+        _RDMDict: the same entries, with `state_fingerprint` set.
+    '''
+    out = _RDMDict(rdms)
+    out.state_fingerprint = fingerprint
+    return out
+
+
 def _state_fingerprint(net: qtn.TensorNetwork) -> str:
     '''
     Short identifier of the link states of a network, stored with an RDM
@@ -213,6 +243,8 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
     Returns:
         dict[tuple[int, ...], np.ndarray]: canonical sorted node tuple ->
             unit-trace reduced density matrix ((v,): 2x2, (a, b) with a < b: 4x4).
+            A dict subclass whose attribute `state_fingerprint` ("flat" or
+            "holonomy:<digest>") is stored by `save_rdms`.
 
     Raises:
         ValueError: if `save_path` holds RDMs of a different graph, or of a
@@ -308,7 +340,7 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
         # saved, and the file stays a valid (partial) set of RDMs.
         if save_path is not None:
             save_rdms(save_path, out, G=G, complete=completed, **meta)
-    return out
+    return _with_fingerprint(out, meta["state_fingerprint"])
 
 
 def orbit_map(G: nx.Graph, rdms: dict[tuple[int, ...], np.ndarray],
@@ -495,7 +527,7 @@ def _npz_path(path) -> str:
 
 
 def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
-              G: nx.Graph = None, **meta) -> str:
+              G: nx.Graph = None, net: qtn.TensorNetwork = None, **meta) -> str:
     '''
     Save reduced density matrices to a compressed `.npz`.
 
@@ -514,14 +546,19 @@ def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
         path (str or Path): destination; `.npz` is appended if absent.
         rdms (dict): as returned by `rdm_structure`.
         G (nx.Graph): graph the RDMs belong to (nodes labelled 0..N-1).
+        net (qtn.TensorNetwork): network the RDMs were computed from; its
+            state fingerprint ("flat" or a digest of the holonomies) is stored
+            as `state_fingerprint`. Default None: the fingerprint carried by
+            `rdms` (set by `rdm_structure` and `load_rdms`) is used, if any.
         **meta (Any): any extra JSON-serialisable metadata to store alongside.
             `rdm_structure` sets `complete` (False in an intermediate
             checkpoint), and `n_pairs` / `n_nodes_rdm` are added here.
 
     Writes one array per RDM, named by its node tuple ("0" or "0,3"), and a
     JSON string `__meta__` with `meta`, the graph record and `n_nodes` (if `G`
-    is given), `n_pairs`, `n_nodes_rdm`, and the defaults `normalisation`,
-    `basis` and `spinnet_version` (kept if already in `meta`).
+    is given), `state_fingerprint` (if known, see `net`), `n_pairs`,
+    `n_nodes_rdm`, and the defaults `normalisation`, `basis` and
+    `spinnet_version` (kept if already in `meta`).
 
     Returns:
         str: the path actually written.
@@ -529,6 +566,8 @@ def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
     Caveats:
         - Without `G` the basis is ambiguous, and a later
           `rdm_structure(save_path=...)` cannot reject a different graph.
+        - A plain dict (not from `rdm_structure` / `load_rdms`) saved without
+          `net` has no fingerprint, so a resume cannot reject another state.
         - The graph record and `n_pairs` / `n_nodes_rdm` override the same
           keys in `meta`.
     '''
@@ -536,6 +575,10 @@ def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
 
     payload = {_key_to_str(k): np.asarray(v) for k, v in rdms.items()}
     info = dict(meta)
+    if net is not None:
+        info["state_fingerprint"] = _state_fingerprint(net)
+    elif getattr(rdms, "state_fingerprint", None) is not None:
+        info.setdefault("state_fingerprint", rdms.state_fingerprint)
     if G is not None:
         info.update(_graph_record(G))
         info["n_nodes"] = G.number_of_nodes()
@@ -573,9 +616,11 @@ def load_rdms(path) -> tuple[dict[tuple[int, ...], np.ndarray], dict]:
 
     Returns:
         tuple: (rdms, meta) -- the dict keyed by canonical node tuple (unit
-            trace, as saved), and the metadata dict (including `graph6`, or
-            `multigraph_edges` for a multigraph, if the graph was passed to
-            `save_rdms`; empty if the file has no metadata).
+            trace, as saved; its `state_fingerprint` attribute is taken from
+            the metadata, so saving it again keeps it), and the metadata dict
+            (including `graph6`, or `multigraph_edges` for a multigraph, if
+            the graph was passed to `save_rdms`, and `state_fingerprint` if
+            known; empty if the file has no metadata).
 
     Caveats:
         - Check `meta.get("complete")` (set by `rdm_structure`): a checkpoint
@@ -587,4 +632,4 @@ def load_rdms(path) -> tuple[dict[tuple[int, ...], np.ndarray], dict]:
     with np.load(path, allow_pickle=False) as z:
         meta = json.loads(str(z["__meta__"])) if "__meta__" in z.files else {}
         rdms = {_str_to_key(k): z[k] for k in z.files if not k.startswith("__")}
-    return rdms, meta
+    return _with_fingerprint(rdms, meta.get("state_fingerprint")), meta
