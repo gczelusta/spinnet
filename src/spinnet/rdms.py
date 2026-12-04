@@ -50,16 +50,42 @@ from .symmetry import _autgrp, _warn_if_holonomies, pair_orbit_reps
 
 
 def _canon(e: tuple[int, int]) -> tuple[int, int]:
+    '''
+    Canonical (sorted) form of a node pair.
+
+    Args:
+        e (tuple[int, int]): a node pair in either order.
+
+    Returns:
+        tuple[int, int]: (a, b) with a <= b.
+    '''
     a, b = e
     return (a, b) if a <= b else (b, a)
 
 
 def _unit_trace(rho: np.ndarray) -> np.ndarray:
-    '''Normalise an RDM to unit trace (the network path returns <Psi|Psi>).'''
+    '''
+    Normalise an RDM to unit trace (the network path returns <Psi|Psi>).
+
+    Args:
+        rho (np.ndarray): density matrix with non-zero trace.
+
+    Returns:
+        np.ndarray: rho divided by the real part of its trace.
+    '''
     return rho / np.trace(rho).real
 
 
 def _graph6(G: nx.Graph) -> str:
+    '''
+    graph6 string of a simple graph, without header.
+
+    Args:
+        G (nx.Graph): simple graph.
+
+    Returns:
+        str: the graph6 encoding.
+    '''
     return nx.to_graph6_bytes(G, header=False).strip().decode()
 
 
@@ -69,6 +95,18 @@ def _graph_record(G: nx.Graph) -> dict:
     (unchanged format), the full link list in G.edges() order for a graph with
     parallel links or self-loops (graph6 cannot represent those). The link order
     also fixes the leg slots, hence the qubit basis.
+
+    Args:
+        G (nx.Graph or nx.MultiGraph): the graph, nodes 0..N-1.
+
+    Returns:
+        dict: {"graph6": str} for a simple graph, otherwise
+            {"multigraph_edges": [[u, v], ...]} in G.edges() order.
+
+    Caveats:
+        - A simple graph is identified by graph6 only, which does not encode
+          the edge order: two edge orders of one graph compare equal although
+          their qubit bases differ by a local unitary.
     '''
     if is_simple(G):
         return {"graph6": _graph6(G)}
@@ -84,7 +122,8 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
     '''
     All one- and two-node reduced density matrices of the state, keyed by node
     tuple: `(v,)` for a single node (2x2) and `(a, b)` with a < b for a pair
-    (4x4). Unit trace. See the module docstring for the index conventions.
+    (4x4, row index 2*i_a + i_b, lower node label first). Unit trace. See the
+    module docstring for the index conventions.
 
     Same contraction strategy and cost as the MI structure functions: only the
     PAIR RDMs are contracted, the single-node ones are traced out of them.
@@ -98,8 +137,9 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
 
     Args:
         net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
-        G (nx.Graph): graph whose edges (or all of whose node pairs, if `full`)
-            are the pairs to compute.
+        G (nx.Graph or nx.MultiGraph): graph whose adjacent node pairs (or
+            all of whose node pairs, if `full`) are the pairs to compute
+            (network.adjacent_pairs: distinct nodes, each pair once).
         full (bool): if True, every node pair; else only the edges of G.
         symmetric (bool): if True, contract only ONE pair per orbit of Aut(G).
             Valid for the flat state; warns for a network with holonomies.
@@ -112,12 +152,16 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
             the matrices themselves everywhere; `orbit_map` says which
             representative stands for which node/pair, and
             `mi_from_rdms(..., G=G)` expands the reduced set to the MI of every
-            edge. Representatives are canonical (the smallest node/pair of each
-            orbit), so a vertex- and edge-transitive graph gives exactly one
-            pair, `(0, 1)`, and its two endpoints.
+            edge. Pair representatives are canonical (the lexicographically
+            smallest pair of each orbit); the stored single-node RDMs are the
+            endpoints of those pairs (plus the smallest node of any orbit no
+            representative touches). So a vertex- and edge-transitive graph
+            gives exactly one pair, its smallest edge (`(0, 1)` if nodes 0 and
+            1 are adjacent), and its two endpoints.
         optimize (str or cotengra optimizer): contraction path for the large-N
             path (default: get_path_optimizer()).
-        dense_max_n (int): contract the dense 2^N state once up to this N.
+        dense_max_n (int): contract the dense 2^N state once up to this N
+            (default 27); above it, one network contraction per pair RDM.
         ask_before_contract (bool): pause before each contraction.
         progbar (bool): show a progress bar.
         save_path (str or Path): checkpoint file. Written incrementally; also
@@ -132,10 +176,22 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
         meta (dict): extra metadata to store in the file (see save_rdms).
 
     Returns:
-        dict[tuple[int, ...], np.ndarray]: node tuple -> reduced density matrix.
+        dict[tuple[int, ...], np.ndarray]: canonical sorted node tuple ->
+            unit-trace reduced density matrix ((v,): 2x2, (a, b) with a < b: 4x4).
 
     Raises:
         ValueError: if `save_path` holds RDMs of a different graph.
+
+    Caveats:
+        - symmetric=True returns orbit representatives only: spectra are
+          right, but they are NOT valid for operator expectations elsewhere
+          in the orbit (use `orbit_map` / `mi_from_rdms(..., G=G)`).
+        - symmetric=True is wrong in general with holonomies (it warns).
+        - Resuming checks only the graph, not the state: a checkpoint of a
+          different state on the same graph (other holonomies) is mixed in
+          silently. A file saved without a graph is not checked at all.
+        - The matrices are in a basis fixed by the edge order of G; keep G
+          (or save it with the file) to interpret them.
     '''
     N = G.number_of_nodes()
     pairs = sorted({_canon(e) for e in adjacent_pairs(G, full=full)})
@@ -229,12 +285,20 @@ def orbit_map(G: nx.Graph, rdms: dict[tuple[int, ...], np.ndarray],
     works on a partial checkpoint.
 
     Args:
-        G (nx.Graph): the graph the RDMs belong to.
+        G (nx.Graph or nx.MultiGraph): the graph the RDMs belong to, nodes
+            0..N-1.
         rdms (dict): as returned by `rdm_structure` / `load_rdms`.
         full (bool): map all node pairs, not just the edges of G.
 
     Returns:
-        dict[tuple[int, ...], tuple[int, ...]]: key -> key present in `rdms`.
+        dict[tuple[int, ...], tuple[int, ...]]: canonical key (`(v,)` or
+            `(a, b)` with a < b) -> key present in `rdms`.
+
+    Caveats:
+        - Only valid for the flat state: with holonomies, orbit members are
+          not unitarily equivalent in general.
+        - Spectral quantities only: never use the mapped RDM for an operator
+          expectation on another orbit member.
     '''
     N = G.number_of_nodes()
     generators, node_orbits = _autgrp(G)
@@ -272,15 +336,23 @@ def mi_from_rdms(rdms: dict[tuple[int, ...], np.ndarray], base: float = 2,
     Args:
         rdms (dict): as returned by `rdm_structure` / `load_rdms`.
         base (float): logarithm base (default 2, i.e. bits).
-        G (nx.Graph): graph the RDMs belong to; given, the result covers all of
-            its edges (or all node pairs if `full`) by orbit-broadcasting.
+        G (nx.Graph or nx.MultiGraph): graph the RDMs belong to; given, the
+            result covers all of its edges (or all node pairs if `full`) by
+            orbit-broadcasting. Default None: only the pairs in `rdms`.
         full (bool): with `G`, cover all node pairs instead of the edges.
 
     Returns:
-        dict[tuple[int, int], float]: pair -> mutual information.
+        dict[tuple[int, int], float]: canonical pair (a, b), a < b -> mutual
+            information. With `G`, pairs whose orbit is absent from `rdms` (a
+            partial checkpoint) are omitted.
 
     Raises:
-        KeyError: if a pair's endpoint single-node RDM is missing.
+        KeyError: without `G`, if a pair's endpoint single-node RDM is missing.
+
+    Caveats:
+        - Keys are sorted tuples, not oriented as G.edges() yields them (unlike
+          entropy.mutual_information_structure).
+        - Orbit-broadcasting with `G` is exact only for the flat state.
     '''
     ent = {k: entropy_from_rho(v, base) for k, v in rdms.items()}
 
@@ -314,9 +386,19 @@ def expect(rho: np.ndarray, op: np.ndarray) -> complex | float:
     for a single-node RDM, a 4x4 one for a pair (e.g. `np.kron(A, B)` for A on
     the lower-labelled node and B on the higher one). See the module docstring.
 
+    Args:
+        rho (np.ndarray): stored RDM (2x2 or 4x4, unit trace).
+        op (np.ndarray): operator of the same shape, same basis and site order.
+
     Returns:
-        float if the imaginary part is numerically zero (as for a Hermitian
-        operator), otherwise complex.
+        float if the imaginary part is numerically zero (absolute tolerance
+            1e-12, as for a Hermitian operator), otherwise complex.
+
+    Caveats:
+        - The qubit basis depends on the edge order of G (local unitary), so
+          `op` must be expressed in that basis.
+        - Invalid on a symmetric-run representative standing in for another
+          node or pair of its orbit (see `orbit_map`).
     '''
     value = complex(np.trace(rho @ op))
     if abs(value.imag) < 1e-12:
@@ -325,14 +407,41 @@ def expect(rho: np.ndarray, op: np.ndarray) -> complex | float:
 
 
 def _key_to_str(key: tuple[int, ...]) -> str:
+    '''
+    Encode an RDM key as an `.npz` entry name.
+
+    Args:
+        key (tuple[int, ...]): node tuple, e.g. (0, 3).
+
+    Returns:
+        str: comma-separated labels, e.g. "0,3".
+    '''
     return ",".join(str(i) for i in key)
 
 
 def _str_to_key(name: str) -> tuple[int, ...]:
+    '''
+    Decode an `.npz` entry name back to an RDM key.
+
+    Args:
+        name (str): comma-separated node labels, e.g. "0,3".
+
+    Returns:
+        tuple[int, ...]: the node tuple, e.g. (0, 3).
+    '''
     return tuple(int(i) for i in name.split(","))
 
 
 def _npz_path(path) -> str:
+    '''
+    Normalise a file path to end in `.npz`.
+
+    Args:
+        path (str or Path): file path.
+
+    Returns:
+        str: the path, with `.npz` appended if absent (as numpy's savez does).
+    '''
     path = os.fspath(path)
     return path if path.endswith(".npz") else path + ".npz"
 
@@ -361,8 +470,19 @@ def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
             `rdm_structure` sets `complete` (False in an intermediate
             checkpoint), and `n_pairs` / `n_nodes_rdm` are added here.
 
+    Writes one array per RDM, named by its node tuple ("0" or "0,3"), and a
+    JSON string `__meta__` with `meta`, the graph record and `n_nodes` (if `G`
+    is given), `n_pairs`, `n_nodes_rdm`, and the defaults `normalisation`,
+    `basis` and `spinnet_version` (kept if already in `meta`).
+
     Returns:
         str: the path actually written.
+
+    Caveats:
+        - Without `G` the basis is ambiguous, and a later
+          `rdm_structure(save_path=...)` cannot reject a different graph.
+        - The graph record and `n_pairs` / `n_nodes_rdm` override the same
+          keys in `meta`.
     '''
     from . import __version__
 
@@ -404,8 +524,14 @@ def load_rdms(path) -> tuple[dict[tuple[int, ...], np.ndarray], dict]:
         path (str or Path): the `.npz` file (the extension may be omitted).
 
     Returns:
-        tuple: (rdms, meta) -- the dict keyed by node tuple, and the metadata
-        dict (including `graph6`, if the graph was passed to `save_rdms`).
+        tuple: (rdms, meta) -- the dict keyed by canonical node tuple (unit
+            trace, as saved), and the metadata dict (including `graph6`, or
+            `multigraph_edges` for a multigraph, if the graph was passed to
+            `save_rdms`; empty if the file has no metadata).
+
+    Caveats:
+        - Check `meta.get("complete")` (set by `rdm_structure`): a checkpoint
+          of an interrupted run holds only some of the pairs.
     '''
     path = os.fspath(path)
     if not os.path.exists(path):

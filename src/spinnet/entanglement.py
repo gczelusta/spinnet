@@ -69,6 +69,15 @@ _YY = np.array([[0, 0, 0, -1],
 
 
 def _canon(e: tuple[int, int]) -> tuple[int, int]:
+    """
+    Canonical (sorted) form of a node pair.
+
+    Args:
+        e (tuple[int, int]): node pair in any orientation.
+
+    Returns:
+        tuple[int, int]: (a, b) with a <= b.
+    """
     a, b = e
     return (a, b) if a <= b else (b, a)
 
@@ -93,10 +102,18 @@ def concurrence_from_rho(rho: np.ndarray) -> float:
             2*i_a + i_b, as returned by partial_trace / rdm_structure); it may be
             un-normalised (trace = <Psi|Psi> on the network path) and is
             normalised here.
+
     Returns:
         float: concurrence in [0, 1]; 0 if and only if rho is separable.
+
     Raises:
         ValueError: if rho is not 4x4.
+
+    Caveats:
+        - Do not replace this by square roots of the eigenvalues of rho rho~:
+          that loses about 8 digits for pure and low-rank states.
+        - Two qubits only; for larger subsystems use
+          concurrence_lower_bound_from_rho or i_concurrence_from_rho.
     '''
     rho = np.asarray(rho)
     if rho.shape != (4, 4):
@@ -125,10 +142,17 @@ def concurrence(net: qtn.TensorNetwork, a: int, b: int, optimize=None,
         b (int): second node (distinct from a).
         optimize (str or cotengra optimizer): contraction path
             (default: get_path_optimizer()).
-        ask_before_contract (bool): print the contraction cost and ask first.
-        progbar (bool): show a progress bar during the contraction.
+        ask_before_contract (bool): print the contraction cost and ask first
+            (default False).
+        progbar (bool): show a progress bar during the contraction (default
+            False).
+
     Returns:
-        float: concurrence of the two-node state.
+        float: concurrence in [0, 1] of the two-node state (symmetric in a, b).
+
+    Raises:
+        ValueError: if a == b, or if `net` carries holonomies and its state
+            vanishes (network.partial_trace).
     '''
     if a == b:
         raise ValueError("concurrence needs two distinct nodes")
@@ -159,9 +183,9 @@ def pair_structure(net: qtn.TensorNetwork, G: nx.Graph,
         G (nx.Graph or nx.MultiGraph): probed graph.
         quantity (callable): 4x4 unit-trace density matrix -> float (or any
             value, e.g. a dict, which is returned as is).
-        full (bool): all node pairs instead of adjacent pairs.
+        full (bool): all node pairs instead of adjacent pairs (default False).
         symmetric (bool): contract one RDM per pair orbit of Aut(G) and
-            broadcast its value. Valid for the flat state; warns for a
+            broadcast its value (default False). Valid for the flat state; warns for a
             network with holonomies (use symmetric=False for it). Automorphism-related pairs have RDMs related
             by local unitaries, namely the permutations of leg slots induced
             on each node qubit (symmetry.mutual_information_structure_symmetric).
@@ -172,11 +196,30 @@ def pair_structure(net: qtn.TensorNetwork, G: nx.Graph,
         optimize (str or cotengra optimizer): contraction path (default:
             get_path_optimizer()).
         dense_max_n (int): contract the dense state once if N <= dense_max_n,
-            otherwise one network contraction per pair RDM.
-        ask_before_contract (bool): print the contraction cost and ask first.
-        progbar (bool): show a progress bar during the contraction.
+            otherwise one network contraction per pair RDM (default 27).
+        ask_before_contract (bool): print the contraction cost and ask first
+            (default False).
+        progbar (bool): show a progress bar during the contraction (default
+            False).
+
     Returns:
-        dict[tuple[int, int], float]: pair -> quantity(rho_pair).
+        dict[tuple[int, int], float]: pair -> quantity(rho_pair), keyed by the
+            pairs exactly as network.adjacent_pairs yields them (G.edges()
+            orientation, not sorted); scalar values are cast to float, others
+            returned unchanged.
+
+    Raises:
+        ValueError: if `net` carries holonomies and its state vanishes
+            (network.contract_state / partial_trace).
+
+    Caveats:
+        - The RDM passed to `quantity` always has the lower node label first,
+          even when the key is oriented (b, a) with b > a.
+        - symmetric=True is wrong for quantities that are not invariant under
+          the leg-relabelling local unitaries, and in general with holonomies
+          (only a UserWarning is issued).
+        - Below dense_max_n the full 2^N state is held in memory (2 GiB at
+          N = 27); lower dense_max_n on small machines.
     '''
     N = G.number_of_nodes()
     probed = adjacent_pairs(G, full=full)
@@ -217,15 +260,22 @@ def concurrence_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = Fals
         net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
         G (nx.Graph or nx.MultiGraph): graph representing the probed structure.
         full (bool): if True, all node pairs; else every pair of distinct
-            adjacent nodes, once (network.adjacent_pairs).
+            adjacent nodes, once (network.adjacent_pairs). Default False.
         optimize (str or cotengra optimizer): contraction path (default:
             get_path_optimizer()).
         dense_max_n (int): contract the dense state once if N <= dense_max_n,
-            otherwise one network contraction per pair RDM.
-        ask_before_contract (bool): print the contraction cost and ask first.
-        progbar (bool): show a progress bar during the contraction.
+            otherwise one network contraction per pair RDM (default 27).
+        ask_before_contract (bool): print the contraction cost and ask first
+            (default False).
+        progbar (bool): show a progress bar during the contraction (default
+            False).
+
     Returns:
-        dict[tuple[int, int], float]: pair -> concurrence.
+        dict[tuple[int, int], float]: pair -> concurrence in [0, 1], keyed by
+            the pairs as network.adjacent_pairs yields them (G.edges() orientation).
+
+    Raises:
+        ValueError: if `net` carries holonomies and its state vanishes.
     '''
     return pair_structure(net, G, concurrence_from_rho, full=full, symmetric=False,
                           optimize=optimize, dense_max_n=dense_max_n,
@@ -243,6 +293,33 @@ def concurrence_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
     reduced density matrix per pair orbit of Aut(G) is contracted (exact: the
     concurrence is invariant under local unitaries). For a multigraph the
     automorphisms respect link multiplicities and self-loops (symmetry._autgrp).
+
+    Args:
+        net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
+        G (nx.Graph or nx.MultiGraph): graph representing the probed structure.
+        full (bool): if True, all node pairs; else every pair of distinct
+            adjacent nodes, once (network.adjacent_pairs). Default False.
+        optimize (str or cotengra optimizer): contraction path (default:
+            get_path_optimizer()).
+        dense_max_n (int): contract the dense state once if N <= dense_max_n,
+            otherwise one network contraction per pair-orbit RDM (default 27).
+        ask_before_contract (bool): print the contraction cost and ask first
+            (default False).
+        progbar (bool): show a progress bar during the contraction (default
+            False).
+
+    Returns:
+        dict[tuple[int, int], float]: pair -> concurrence in [0, 1], same keys
+            as concurrence_structure (G.edges() orientation).
+
+    Raises:
+        ValueError: if `net` carries holonomies and its state vanishes.
+
+    Caveats:
+        - Valid for the flat state only: with holonomies (even a uniform one)
+          the result is wrong in general; a UserWarning is issued.
+        - Below dense_max_n the dense state is contracted anyway, so the
+          orbit reduction then saves only the cheap traces, not contractions.
     '''
     return pair_structure(net, G, concurrence_from_rho, full=full, symmetric=True,
                           optimize=optimize, dense_max_n=dense_max_n,
@@ -260,16 +337,25 @@ def concurrence_from_graph(G: nx.Graph, full: bool = False, optimize=None,
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
             0..N-1; parallel links and self-loops are allowed.
-        full (bool): all node pairs instead of adjacent pairs.
+        full (bool): all node pairs instead of adjacent pairs (default False).
         optimize (str or cotengra optimizer): contraction path (default:
             get_path_optimizer()).
         dense_max_n (int): contract the dense state once if N <= dense_max_n,
-            otherwise one network contraction per pair RDM.
-        ask_before_contract (bool): print the contraction cost and ask first.
-        progbar (bool): show a progress bar during the contraction.
-        simplify (bool): simplify the tensor network (network.flat_network).
+            otherwise one network contraction per pair RDM (default 27).
+        ask_before_contract (bool): print the contraction cost and ask first
+            (default False).
+        progbar (bool): show a progress bar during the contraction (default
+            False).
+        simplify (bool): simplify the tensor network (network.flat_network;
+            default False).
+
     Returns:
-        dict[tuple[int, int], float]: pair -> concurrence.
+        dict[tuple[int, int], float]: pair -> concurrence in [0, 1], keyed by
+            the pairs as network.adjacent_pairs yields them (G.edges() orientation).
+
+    Raises:
+        ValueError: if G is not 4-valent or its nodes are not labelled 0..N-1
+            (network.check_four_valent).
     '''
     net = flat_network(G, simplify=simplify)
     return concurrence_structure(net, G, full=full, optimize=optimize,
@@ -285,6 +371,29 @@ def concurrence_from_graph_symmetric(G: nx.Graph, full: bool = False, optimize=N
     '''
     Symmetry-reduced counterpart of concurrence_from_graph: same result, one
     contraction per pair orbit of Aut(G).
+
+    Args:
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
+            0..N-1; parallel links and self-loops are allowed.
+        full (bool): all node pairs instead of adjacent pairs (default False).
+        optimize (str or cotengra optimizer): contraction path (default:
+            get_path_optimizer()).
+        dense_max_n (int): contract the dense state once if N <= dense_max_n,
+            otherwise one network contraction per pair-orbit RDM (default 27).
+        ask_before_contract (bool): print the contraction cost and ask first
+            (default False).
+        progbar (bool): show a progress bar during the contraction (default
+            False).
+        simplify (bool): simplify the tensor network (network.flat_network;
+            default False).
+
+    Returns:
+        dict[tuple[int, int], float]: pair -> concurrence in [0, 1], same keys
+            as concurrence_from_graph (G.edges() orientation).
+
+    Raises:
+        ValueError: if G is not 4-valent or its nodes are not labelled 0..N-1
+            (network.check_four_valent).
     '''
     net = flat_network(G, simplify=simplify)
     return concurrence_structure_symmetric(net, G, full=full, optimize=optimize,
@@ -307,11 +416,28 @@ def concurrence_from_rdms(rdms: dict[tuple[int, ...], np.ndarray], G: nx.Graph =
     in rdms.mi_from_rdms.
 
     Args:
-        rdms (dict): node tuple -> reduced density matrix.
-        G (nx.Graph or nx.MultiGraph): graph the RDMs belong to (optional).
-        full (bool): with G, cover all node pairs instead of adjacent pairs.
+        rdms (dict[tuple[int, ...], np.ndarray]): node tuple -> reduced density
+            matrix; only the 4x4 pair entries (2-tuples) are used.
+        G (nx.Graph or nx.MultiGraph): graph the RDMs belong to (optional,
+            default None).
+        full (bool): with G, cover all node pairs instead of adjacent pairs
+            (default False; ignored without G).
+
     Returns:
-        dict[tuple[int, int], float]: pair -> concurrence.
+        dict[tuple[int, int], float]: pair -> concurrence in [0, 1]. Without G,
+            one entry per pair key of `rdms` (keys as stored); with G, canonical
+            sorted keys (a, b), a < b, in network.adjacent_pairs order.
+
+    Raises:
+        ValueError: if a stored pair matrix is not 4x4 (concurrence_from_rho).
+
+    Caveats:
+        - Without G a symmetry-reduced set yields the orbit representatives
+          only; pass G to expand it.
+        - With G, pairs whose orbit has no stored representative (partial
+          checkpoint) are silently omitted.
+        - Keys differ from concurrence_structure (canonical, not G.edges()
+          orientation).
     '''
     if G is None:
         return {k: concurrence_from_rho(v) for k, v in rdms.items() if len(k) == 2}
@@ -345,9 +471,20 @@ def log_negativity_from_rho(rho: np.ndarray, positions: list[int],
             index); it may be un-normalised and is normalised here.
         positions (list[int]): POSITIONS (0-based, in rho's own qubit order --
             not node labels) of the qubits to transpose.
-        n_sites (int): number of qubits; inferred from the shape if None.
+        n_sites (int): number of qubits; inferred from the shape if None
+            (default).
+
     Returns:
         float: logarithmic negativity in bits (ebits), >= 0.
+
+    Raises:
+        ValueError: if rho is not (2**n_sites, 2**n_sites).
+
+    Caveats:
+        - E_N = 0 is conclusive (separable) only for 2x2 and 2x3 systems;
+          for larger groups PPT-entangled states give 0.
+        - `positions` is not validated: an empty list gives 0, and positions
+          are not node labels.
     '''
     rho = np.asarray(rho)
     if n_sites is None:
@@ -366,6 +503,21 @@ def log_negativity_from_rho(rho: np.ndarray, positions: list[int],
 
 
 def _groups(A, B) -> tuple[list[int], list[int]]:
+    """
+    Validate two node groups and locate A within their union.
+
+    Args:
+        A (iterable[int]): first group of nodes (duplicates are dropped).
+        B (iterable[int]): second group of nodes (duplicates are dropped).
+
+    Returns:
+        tuple[list[int], list[int]]: (keep, pos) with keep = sorted(A u B),
+            the nodes of the joint RDM in row order, and pos the positions of the
+            nodes of A within keep.
+
+    Raises:
+        ValueError: if a group is empty or the groups overlap.
+    """
     A, B = sorted(set(A)), sorted(set(B))
     if not A or not B:
         raise ValueError("both groups must be non-empty")
@@ -380,8 +532,9 @@ def log_negativity(net: qtn.TensorNetwork, A: list[int], B: list[int], optimize=
     '''
     Logarithmic negativity between the node groups A and B (disjoint; the rest
     of the network is traced out), contracting the reduced density matrix of
-    A u B directly from the network (no dense 2^N state). The cost of the final
-    step grows as 4^|A u B|; keep |A u B| <~ 12.
+    A u B directly from the network (no dense 2^N state). The reduced density
+    matrix has 4^|A u B| entries and its eigendecomposition costs
+    O(8^|A u B|); keep |A u B| <~ 12.
 
     Args:
         net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
@@ -389,10 +542,22 @@ def log_negativity(net: qtn.TensorNetwork, A: list[int], B: list[int], optimize=
         B (list[int]): second group of nodes (non-empty, disjoint from A).
         optimize (str or cotengra optimizer): contraction path
             (default: get_path_optimizer()).
-        ask_before_contract (bool): print the contraction cost and ask first.
-        progbar (bool): show a progress bar during the contraction.
+        ask_before_contract (bool): print the contraction cost and ask first
+            (default False).
+        progbar (bool): show a progress bar during the contraction (default
+            False).
+
     Returns:
-        float: E_N(A : B) in bits; see log_negativity_from_rho.
+        float: E_N(A : B) in bits, >= 0; see log_negativity_from_rho.
+
+    Raises:
+        ValueError: if A or B is empty, if they overlap, or if `net` carries
+            holonomies and its state vanishes.
+
+    Caveats:
+        - E_N = 0 proves separability only for 2x2 and 2x3 systems, i.e. here
+          only for |A| = |B| = 1.
+        - No size cap is enforced (unlike region_structure's max_sites).
     '''
     keep, pos = _groups(A, B)
     if optimize is None:
@@ -412,8 +577,16 @@ def log_negativity_from_state(psi: qtn.Tensor, A: list[int], B: list[int]) -> fl
         psi (qtn.Tensor): dense normalised state with open indices k0..k{N-1}.
         A (list[int]): first group of nodes (non-empty).
         B (list[int]): second group of nodes (non-empty, disjoint from A).
+
     Returns:
-        float: E_N(A : B) in bits; see log_negativity_from_rho.
+        float: E_N(A : B) in bits, >= 0; see log_negativity_from_rho.
+
+    Raises:
+        ValueError: if A or B is empty or if they overlap.
+
+    Caveats:
+        - E_N = 0 proves separability only for 2x2 and 2x3 systems, i.e. here
+          only for |A| = |B| = 1.
     '''
     keep, pos = _groups(A, B)
     return log_negativity_from_rho(rho_from_state(psi, keep), pos, n_sites=len(keep))
@@ -423,7 +596,27 @@ def log_negativity_from_state(psi: qtn.Tensor, A: list[int], B: list[int]) -> fl
 # concurrence of two subsystems
 # --------------------------------------------------------------------------
 def _bipartite(rho, positions, n_sites, dims):
-    """rho as a (dA, dB, dA, dB) array with A = qubits at `positions` (or dims=(dA, dB))."""
+    """
+    rho as a (dA, dB, dA, dB) array with A = qubits at `positions` (or dims=(dA, dB)).
+
+    Args:
+        rho (np.ndarray): density matrix; normalised to unit trace here.
+        positions (list[int] or None): qubit positions (in rho's own order) of
+            subsystem A; B is the rest. Ignored if `dims` is given.
+        n_sites (int or None): number of qubits; inferred from the shape if
+            None. Ignored if `dims` is given.
+        dims (tuple[int, int] or None): (dA, dB) if rho is already ordered as
+            A (x) B.
+
+    Returns:
+        np.ndarray: normalised rho with axes (i_A, i_B, j_A, j_B), where A's
+            qubits keep their relative order.
+
+    Raises:
+        ValueError: if the shape does not match `dims` or 2**n_sites, if
+            neither `positions` nor `dims` is given, or if `positions` is not a
+            proper non-empty subset of 0..n_sites-1.
+    """
     rho = np.asarray(rho)
     rho = rho / np.trace(rho).real
     if dims is not None:
@@ -472,13 +665,29 @@ def concurrence_lower_bound_from_rho(rho: np.ndarray, positions: list[int] = Non
         rho (np.ndarray): density matrix (normalised here).
         positions (list[int]): qubit positions (in rho's own order) of
             subsystem A; B is the rest. For a state of qubits ordered as in
-            partial_trace / rho_from_state.
-        n_sites (int): number of qubits; inferred if None.
+            partial_trace / rho_from_state. Default None (then `dims` is
+            required).
+        n_sites (int): number of qubits; inferred if None (default).
         dims (tuple[int, int]): instead of positions, rho is already ordered
-            as A (x) B with these dimensions (any d, not only qubits).
-        return_parts (bool): also return the two norms.
+            as A (x) B with these dimensions (any d, not only qubits); takes
+            precedence over `positions` and `n_sites`. Default None.
+        return_parts (bool): also return the two norms (default False).
+
     Returns:
-        float, or dict {"bound", "ppt_norm", "realignment_norm"}.
+        float or dict: the bound (>= 0) or, with return_parts=True, a dict
+            {"bound": float, "ppt_norm": ||rho^{T_A}||_1,
+            "realignment_norm": ||R(rho)||_1}.
+
+    Raises:
+        ValueError: if the shape of rho does not match `dims` or 2**n_sites,
+            if neither `positions` nor `dims` is given, or if `positions` is
+            not a proper non-empty subset of 0..n_sites-1.
+
+    Caveats:
+        - Only a lower bound: zero proves nothing, and for two qubits it is
+          never above the exact Wootters value (concurrence_from_rho).
+        - With dims where min(dA, dB) = 1, m (m - 1) = 0 and the formula
+          divides by zero (ZeroDivisionError).
     '''
     t = _bipartite(rho, positions, n_sites, dims)
     dA, dB = t.shape[0], t.shape[1]
@@ -500,6 +709,19 @@ def i_concurrence_from_rho(rho_A: np.ndarray) -> float:
     one side (Rungta et al., Phys. Rev. A 64, 042315 (2001)):
     C = sqrt(2 (1 - Tr rho_A^2)); 1 for a two-qubit Bell pair, 0 for a product.
     Only meaningful if the global state of A and its complement is pure.
+
+    Args:
+        rho_A (np.ndarray): reduced density matrix of one side of the pure
+            bipartition, any dimension d; may be un-normalised (normalised
+            here).
+
+    Returns:
+        float: concurrence in [0, sqrt(2 (1 - 1/d))].
+
+    Caveats:
+        - For a mixed global state this is not the concurrence (it then
+          measures the mixedness of rho_A); use
+          concurrence_lower_bound_from_rho or concurrence_from_rho instead.
     '''
     rho_A = np.asarray(rho_A) / np.trace(rho_A).real
     return float(np.sqrt(max(0.0, 2.0 * (1.0 - np.real(np.trace(rho_A @ rho_A))))))
@@ -509,6 +731,22 @@ def i_concurrence_from_state(psi: qtn.Tensor, A: list[int]) -> float:
     '''
     Concurrence between the node set A and the rest of the network (pure
     state), traced from a pre-contracted dense state (network.contract_state).
+
+    Args:
+        psi (qtn.Tensor): dense state with open indices k0..k{N-1}, as
+            returned by network.contract_state.
+        A (list[int]): node set (non-empty; duplicates are dropped).
+
+    Returns:
+        float: concurrence sqrt(2 (1 - Tr rho_A^2)) of the bipartition
+            A : rest, in [0, sqrt(2 (1 - 2^-|A|))].
+
+    Raises:
+        ValueError: if A is empty.
+
+    Caveats:
+        - rho_A is a dense 2^|A| x 2^|A| matrix; pass the smaller side (the
+          value is the same for A and its complement).
     '''
     A = sorted(set(A))
     if not A:
@@ -525,11 +763,26 @@ def i_concurrence(net: qtn.TensorNetwork, A: list[int], optimize=None,
 
     Args:
         net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
-        A (list[int]): node set (non-empty, not the whole network).
+        A (list[int]): node set (non-empty, not the whole network; duplicates
+            are dropped).
         optimize (str or cotengra optimizer): contraction path
             (default: get_path_optimizer()).
-        ask_before_contract (bool): print the contraction cost and ask first.
-        progbar (bool): show a progress bar during the contraction.
+        ask_before_contract (bool): print the contraction cost and ask first
+            (default False).
+        progbar (bool): show a progress bar during the contraction (default
+            False).
+
+    Returns:
+        float: concurrence sqrt(2 (1 - Tr rho_A^2)) of the bipartition
+            A : rest, in [0, sqrt(2 (1 - 2^-|A|))].
+
+    Raises:
+        ValueError: if A is empty, or if `net` carries holonomies and its
+            state vanishes.
+
+    Caveats:
+        - No size cap: rho_A is a dense 2^|A| x 2^|A| matrix; the whole
+          network is not rejected and gives 0 at full 4^N cost.
     '''
     A = sorted(set(A))
     if not A:
@@ -542,16 +795,55 @@ def i_concurrence(net: qtn.TensorNetwork, A: list[int], optimize=None,
 
 
 def _mi_from_rho(rho: np.ndarray, pos_a: list[int], pos_b: list[int]) -> float:
+    """
+    Mutual information I(a : b) of a joint multi-qubit density matrix.
+
+    Args:
+        rho (np.ndarray): density matrix of n = len(pos_a) + len(pos_b) qubits,
+            shape (2**n, 2**n); may be un-normalised.
+        pos_a (list[int]): positions (in rho's own qubit order) of part a.
+        pos_b (list[int]): positions of part b.
+
+    Returns:
+        float: S(a) + S(b) - S(ab) in bits.
+
+    Caveats:
+        - pos_a and pos_b must together cover all positions of rho: S(ab) is
+          the entropy of the whole of rho.
+    """
     n = len(pos_a) + len(pos_b)
     return (entropy_from_rho(reduce_rho(rho, pos_a, n_sites=n))
             + entropy_from_rho(reduce_rho(rho, pos_b, n_sites=n)) - entropy_from_rho(rho))
 
 
 def _negativity_quantity(rho: np.ndarray, pos_a: list[int], pos_b: list[int]) -> float:
+    """
+    Region quantity "log_negativity": E_N(a : b) of a joint density matrix.
+
+    Args:
+        rho (np.ndarray): density matrix of len(pos_a) + len(pos_b) qubits.
+        pos_a (list[int]): positions of part a (the transposed side).
+        pos_b (list[int]): positions of part b (only its length is used).
+
+    Returns:
+        float: logarithmic negativity in bits (log_negativity_from_rho).
+    """
     return log_negativity_from_rho(rho, pos_a, n_sites=len(pos_a) + len(pos_b))
 
 
 def _concurrence_bound_quantity(rho: np.ndarray, pos_a: list[int], pos_b: list[int]) -> float:
+    """
+    Region quantity "concurrence_bound": Chen-Albeverio-Fei lower bound on the
+    concurrence of parts a and b of a joint density matrix.
+
+    Args:
+        rho (np.ndarray): density matrix of len(pos_a) + len(pos_b) qubits.
+        pos_a (list[int]): positions of part a.
+        pos_b (list[int]): positions of part b (only its length is used).
+
+    Returns:
+        float: lower bound >= 0 (concurrence_lower_bound_from_rho).
+    """
     return concurrence_lower_bound_from_rho(rho, pos_a, n_sites=len(pos_a) + len(pos_b))
 
 
@@ -560,7 +852,22 @@ _REGION_QUANTITIES = {"log_negativity": _negativity_quantity, "mi": _mi_from_rho
 
 
 def _check_regions(regions, N: int) -> list[list[int]]:
-    regions = [sorted(set(R)) for R in regions]
+    """
+    Validate a list of regions.
+
+    Args:
+        regions (list[iterable[int]]): node sets (duplicates are dropped).
+        N (int): number of nodes of the graph.
+
+    Returns:
+        list[list[int]]: each region as a sorted list of distinct nodes, in
+            the input order.
+
+    Raises:
+        ValueError: if a region is empty, has nodes outside 0..N-1, or
+            overlaps an earlier region.
+    """
+    regions =[sorted(set(R)) for R in regions]
     seen = set()
     for i, R in enumerate(regions):
         if not R:
@@ -603,19 +910,39 @@ def region_structure(net: qtn.TensorNetwork, G: nx.Graph, regions: list[list[int
             function f(rho, pos_i, pos_j) -> float
             of the unit-trace RDM of R_i u R_j (rows in sorted node order) and
             the positions of R_i and R_j within it.
-        entropies (bool): also return S(R_i) in bits. Computed from the smaller
-            of R_i and its complement (the global state is pure).
+        entropies (bool): also return S(R_i) in bits (default True). Computed
+            from the smaller of R_i and its complement (the global state is
+            pure).
         max_sites (int): largest |R_i| + |R_j| (and largest
-            min(|R_i|, N - |R_i|) for entropies) allowed.
+            min(|R_i|, N - |R_i|) for entropies) allowed (default 12).
         optimize (str or cotengra optimizer): contraction path (default:
             get_path_optimizer()).
         dense_max_n (int): contract the dense state once if N <= dense_max_n,
-            otherwise one network contraction per RDM.
-        ask_before_contract (bool): print the contraction cost and ask first.
-        progbar (bool): show a progress bar during the contraction.
+            otherwise one network contraction per RDM (default 27).
+        ask_before_contract (bool): print the contraction cost and ask first
+            (default False).
+        progbar (bool): show a progress bar during the contraction (default
+            False).
+
     Returns:
-        tuple: ({(i, j): value} for region indices i < j,
-                {i: S(R_i)} or {} if entropies=False).
+        tuple[dict[tuple[int, int], float], dict[int, float]]:
+            ({(i, j): value} for region indices i < j, in the order of `regions`,
+            values cast to float; {i: S(R_i)} in bits, or {} if entropies=False).
+
+    Raises:
+        ValueError: if a region is empty, has nodes outside 0..N-1 or overlaps
+            another; if `quantity` is an unknown string; if two regions
+            together exceed `max_sites`; if entropies=True and some region and
+            its complement both exceed `max_sites`; or if `net` carries
+            holonomies and its state vanishes.
+
+    Caveats:
+        - "log_negativity" = 0 proves separability only when both regions are
+          single nodes (2x2); "concurrence_bound" is only a lower bound.
+        - A callable `quantity` must return a scalar (the result is cast to
+          float).
+        - Below dense_max_n the full 2^N state is held in memory regardless of
+          the region sizes (2 GiB at N = 27).
     '''
     N = G.number_of_nodes()
     regions = _check_regions(regions, N)
@@ -664,6 +991,37 @@ def region_structure_from_graph(G: nx.Graph, regions: list[list[int]],
     region_structure for the FLAT state (j=1/2, trivial holonomy) on G.
     Convenience wrapper: builds the network and calls region_structure (same
     arguments; `simplify` as in network.flat_network).
+
+    Args:
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
+            0..N-1; parallel links and self-loops are allowed.
+        regions (list[list[int]]): disjoint, non-empty node sets; they need not
+            cover the graph (uncovered nodes are traced out).
+        quantity (str or callable): "log_negativity" (default), "mi",
+            "concurrence_bound" or a function f(rho, pos_i, pos_j) -> float;
+            see region_structure.
+        entropies (bool): also return S(R_i) in bits (default True).
+        max_sites (int): largest |R_i| + |R_j| (and largest
+            min(|R_i|, N - |R_i|) for entropies) allowed (default 12).
+        optimize (str or cotengra optimizer): contraction path (default:
+            get_path_optimizer()).
+        dense_max_n (int): contract the dense state once if N <= dense_max_n,
+            otherwise one network contraction per RDM (default 27).
+        ask_before_contract (bool): print the contraction cost and ask first
+            (default False).
+        progbar (bool): show a progress bar during the contraction (default
+            False).
+        simplify (bool): simplify the tensor network (network.flat_network;
+            default False).
+
+    Returns:
+        tuple[dict[tuple[int, int], float], dict[int, float]]:
+            ({(i, j): value} for region indices i < j; {i: S(R_i)} in bits, or {}
+            if entropies=False), as in region_structure.
+
+    Raises:
+        ValueError: if G is not 4-valent or its nodes are not labelled
+            0..N-1, or for any invalid argument listed in region_structure.
     '''
     net = flat_network(G, simplify=simplify)
     return region_structure(net, G, regions, quantity=quantity, entropies=entropies,

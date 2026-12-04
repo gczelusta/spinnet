@@ -19,6 +19,20 @@ def entropy_from_rho(rho: np.ndarray, base: float = 2) -> float:
     '''
     Von Neumann entropy of a (possibly un-normalised) density matrix. rho is
     Hermitian PSD, so eigvalsh (real, sorted eigenvalues) is used.
+
+    Args:
+        rho (np.ndarray): square Hermitian PSD matrix; it is divided by its
+            (real) trace first, so any positive normalisation is accepted.
+        base (float): logarithm base (default 2, i.e. bits; np.e gives nats).
+
+    Returns:
+        float: -sum_i p_i log_base p_i over the eigenvalues p_i of rho / tr(rho).
+
+    Caveats:
+        - Eigenvalues <= 1e-12 (after normalisation) are dropped, which also
+          discards small negative round-off eigenvalues.
+        - A zero-trace matrix (vanishing state) gives NaN, not an error.
+        - Hermiticity is not checked: eigvalsh reads only the lower triangle.
     '''
     # rho may come in un-normalised (trace = <Psi|Psi>); normalise here.
     rho = rho / np.trace(rho).real
@@ -51,7 +65,12 @@ def entropy_from_state(psi: qtn.Tensor, keep: list[int], base: float = 2) -> flo
         base (float): logarithm base (default: 2, i.e. bits).
 
     Returns:
-        float: von Neumann entropy of the reduced state on `keep`.
+        float: von Neumann entropy of the reduced state on `keep` (bits for
+            base 2).
+
+    Caveats:
+        - Each call costs O(2^N) on the dense state, and `psi` itself is
+          O(2^N) in memory: small N only.
     '''
     return entropy_from_rho(rho_from_state(psi, keep), base)
 
@@ -71,9 +90,21 @@ def entropy(net: qtn.TensorNetwork, nodes: list[int], boundary: list[int] = None
         base (float): logarithm base (default: 2, i.e. bits).
         optimize (str or cotengra optimizer): contraction path
             (default: get_path_optimizer()).
+        ask_before_contract (bool): print the contraction tree and wait for
+            Enter before contracting (default False; see partial_trace).
+        progbar (bool): print status messages and a contraction progress bar
+            (default False).
 
     Returns:
-        float: von Neumann entropy.
+        float: von Neumann entropy (bits for base 2).
+
+    Raises:
+        ValueError: if the state of a network with holonomies vanishes (from
+            partial_trace).
+
+    Caveats:
+        - On a network with holonomies every call does one extra contraction
+          for the vanishing check (partial_trace's check=True).
     """
     rho = partial_trace(net, nodes, keep_boundary=boundary, optimize=optimize, ask_before_contract=ask_before_contract, progbar=progbar)
     return entropy_from_rho(rho, base)
@@ -93,8 +124,20 @@ def mutual_info(net: qtn.TensorNetwork, nodesA: list[int], nodesB: list[int],
         boundaryB (list[int]): boundary link indices of subsystem B.
         optimize (str or cotengra optimizer): contraction path
             (default: get_path_optimizer()).
+
     Returns:
         float: mutual information in bits.
+
+    Raises:
+        ValueError: if the state of a network with holonomies vanishes (from
+            partial_trace).
+
+    Caveats:
+        - Three independent RDM contractions (A, B, AB), plus three vanishing
+          checks on a holonomy network; prefer mutual_information_structure
+          for many pairs.
+        - A and B must be disjoint; this is not checked. Bits only (no base
+          argument); ask_before_contract/progbar are not exposed.
     '''
     if boundaryA is None:
         boundaryA = []
@@ -112,7 +155,31 @@ def _rho_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize,
     Pick the strategy for computing MANY reduced density matrices on one state:
     - N <= dense_max_n: contract |Psi> ONCE and trace each RDM from it (fast).
     - otherwise: contract each RDM directly from the network (scales past 2^N).
-    Returns a callable `rho(nodes) -> np.ndarray` (row/col in sorted node order).
+
+    Args:
+        net (qtn.TensorNetwork): network for |Psi>.
+        N (int): number of nodes (decides the strategy).
+        dense_max_n (int): largest N for the dense strategy.
+        optimize (str or cotengra optimizer): contraction path of the network
+            strategy (default None: get_path_optimizer()); unused by the dense one.
+        ask_before_contract (bool): forwarded to partial_trace (network
+            strategy only).
+        progbar (bool): forwarded to partial_trace (network strategy only).
+
+    Returns:
+        callable: `rho(nodes) -> np.ndarray`, the RDM of the given nodes, row/col
+            in sorted node order.
+
+    Raises:
+        ValueError: if the state of a network with holonomies vanishes; raised
+            here on the dense path, by the first `rho` call on the network path.
+
+    Caveats:
+        - Normalisation differs by strategy: unit trace on the dense path,
+          trace <Psi|Psi> (un-normalised) on the network path. Normalise
+          before using the RDM as a state.
+        - The dense path contracts the full 2^N state eagerly, at call time.
+        - The network path checks for a vanishing state on the first RDM only.
     '''
     if N <= dense_max_n:
         psi = contract_state(net)
@@ -135,7 +202,22 @@ def _rho_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize,
 def _entropy_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize, ask_before_contract: bool = False, progbar: bool = False):
     '''
     Pick the entropy strategy for computing MANY entropies on one state
-    (thin wrapper over _rho_fn). Returns a callable `ent(nodes) -> float`.
+    (thin wrapper over _rho_fn).
+
+    Args:
+        net (qtn.TensorNetwork): network for |Psi>.
+        N (int): number of nodes.
+        dense_max_n (int): largest N for the dense strategy (see _rho_fn).
+        optimize (str or cotengra optimizer): see _rho_fn.
+        ask_before_contract (bool): see _rho_fn.
+        progbar (bool): see _rho_fn.
+
+    Returns:
+        callable: `ent(nodes) -> float`, the von Neumann entropy in bits.
+
+    Raises:
+        ValueError: if the state of a network with holonomies vanishes (see
+            _rho_fn).
     '''
     rho = _rho_fn(net, N, dense_max_n, optimize,
                   ask_before_contract=ask_before_contract, progbar=progbar)
@@ -150,6 +232,17 @@ def _site_entropy(rho_ab: np.ndarray, pos: int, base: float = 2) -> float:
     `rho_ab` is ordered as returned by partial_trace / rho_from_state, so
     pos 0 is the lower node label and pos 1 the higher one. Called only for
     nodes whose entropy is not known yet -- on later pairs it is skipped.
+
+    Args:
+        rho_ab (np.ndarray): 4x4 pair density matrix (any normalisation).
+        pos (int): position of the site to keep, 0 or 1.
+        base (float): logarithm base (default 2, i.e. bits).
+
+    Returns:
+        float: von Neumann entropy of the kept site.
+
+    Caveats:
+        - `pos` is a position, not a node label: pass 0 for the lower node.
     '''
     return entropy_from_rho(reduce_rho(rho_ab, [pos], n_sites=2), base)
 
@@ -162,7 +255,7 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
 
     Only the PAIR density matrices are contracted: the single-node ones are
     obtained by tracing them (rho_a = Tr_b rho_ab), which costs nothing. This
-    removes the N single-node contractions entirely -- see _pair_entropies.
+    removes the N single-node contractions entirely -- see _site_entropy.
 
     Contracts the state ONCE and reuses it for every reduced density matrix when
     N <= dense_max_n (far faster); for larger N falls back to per-RDM network
@@ -177,11 +270,30 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
         optimize (str or cotengra optimizer): contraction path for the
             large-N path (default: get_path_optimizer()).
         dense_max_n (int): contract the dense 2^N state once up to this N
-            (default 27). Capped by memory: the dense state is 2^N float64
-            beyond it the network path is
-            cheap on low-treewidth graphs.
+            (default 27). Capped by memory: the dense state has 2^N entries
+            (float64, or complex128 with holonomies); beyond it the network
+            path is cheap on low-treewidth graphs.
+        ask_before_contract (bool): print each contraction tree and wait for
+            Enter before contracting (network path only; default False).
+        progbar (bool): print status messages and a contraction progress bar
+            (network path only; default False).
+
     Returns:
-        dict[tuple[int, int], float]: pair -> mutual information (bits).
+        dict[tuple[int, int], float]: pair -> mutual information (bits). Keys
+            as network.adjacent_pairs yields them: oriented as in G.edges() for
+            full=False, (i, j) with i < j for full=True.
+
+    Raises:
+        ValueError: if the state of a network with holonomies vanishes.
+
+    Caveats:
+        - `G` must be the graph `net` was built from (same nodes 0..N-1); it is
+          not validated against the network.
+        - At the default dense_max_n = 27 the dense state alone is 1 GiB (2 GiB
+          complex), plus contraction intermediates; lower it on small machines
+          (dense_max_n=0 forces the network path).
+        - A node on no probed pair (all its links self-loops) costs one extra
+          single-node RDM (a full contraction on the network path).
     '''
     N = G.number_of_nodes()
     probed = adjacent_pairs(G, full=full)
@@ -219,10 +331,26 @@ def mi_from_graph(G: nx.Graph, full: bool = False, optimize=None,
             distinct adjacent nodes (see mutual_information_structure).
         optimize (str or cotengra optimizer): see mutual_information_structure.
         dense_max_n (int): see mutual_information_structure.
-        ask_before_contract (bool): whether to ask before each contraction.
-        progbar (bool): whether to show a progress bar.
+        ask_before_contract (bool): print each contraction tree and wait for
+            Enter before contracting (network path only; default False).
+        progbar (bool): print status messages and a contraction progress bar
+            (network path only; default False).
+        simplify (bool): simplify the flat network before contracting (see
+            network.flat_network; default False).
+
     Returns:
-        dict[tuple[int, int], float]: pair -> mutual information (bits).
+        dict[tuple[int, int], float]: pair -> mutual information (bits), keyed
+            as in mutual_information_structure.
+
+    Raises:
+        ValueError: if G is not 4-valent with nodes labelled 0..N-1 (from
+            network.check_four_valent).
+
+    Caveats:
+        - Always the flat state: for holonomies build the network with
+          holonomy_network and call mutual_information_structure.
+        - See mutual_information_structure for the memory of the default
+          dense_max_n = 27.
     '''
     net = flat_network(G, simplify=simplify)
     return mutual_information_structure(net, G, full=full, optimize=optimize,

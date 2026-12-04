@@ -29,7 +29,16 @@ _THETA = 2 * np.arccos(1 / np.sqrt(3))
 
 
 def _tail(wires):
-    """Shared tail of blocks C, D and E: the intertwiner rotation on wires 0,1."""
+    """
+    Shared tail of blocks C, D and E: the intertwiner rotation on wires 0,1.
+
+    Queues T, T^dagger, Hadamard, CNOT, CRY(-theta) and Pauli-X gates on
+    `wires[0]` and `wires[1]` only.
+
+    Args:
+        wires (sequence): the calling block's wires; only `wires[0]` and
+            `wires[1]` are touched.
+    """
     qml.adjoint(qml.T)(wires=wires[0])
     qml.T(wires=wires[1])
     qml.CNOT(wires=[wires[0], wires[1]])
@@ -50,7 +59,19 @@ def _tail(wires):
 
 
 def _fresh_intertwiner(wires):
-    """Shared head of blocks A and B: prepare the intertwiner on wires 0,2,3,4."""
+    """
+    Shared head of blocks A and B: prepare the intertwiner on wires 0,2,3,4.
+
+    Queues the RY/CNOT/CRY/Pauli gates that put `wires[0]` (the k qubit) and
+    `wires[2]`, `wires[3]`, `wires[4]` in the intertwiner state; `wires[1]`
+    is untouched.
+
+    Args:
+        wires (sequence): the calling block's 5 wires.
+
+    Caveats:
+        - Assumes wires 0, 2, 3, 4 start in |0>.
+    """
     qml.RY(_THETA, wires=wires[2])
     qml.RY(np.pi / 4, wires=wires[3])
     qml.CNOT(wires=[wires[2], wires[3]])
@@ -71,7 +92,20 @@ def _fresh_intertwiner(wires):
 
 
 def circA(wires):
-    """In-degree 0: fresh node, 5 new qubits, nothing projected."""
+    """
+    In-degree 0: fresh node, 5 new qubits, nothing projected.
+
+    Prepares the node's intertwiner and its four outgoing link halves on 5
+    fresh wires.
+
+    Args:
+        wires (sequence): 5 wires in `circuits.LAYOUT[0]` order: `wires[0]`
+            the k qubit, `wires[1..4]` the outgoing links of slots 0, 1, 2, 3.
+
+    Caveats:
+        - All 5 wires must start in |0>; the block queues PennyLane gates and
+          must be called inside a QNode or tape.
+    """
     _fresh_intertwiner(wires)
 
     qml.Hadamard(wires=wires[1])
@@ -81,7 +115,20 @@ def circA(wires):
 
 
 def circB(wires):
-    """In-degree 1: consumes one incoming link wire, 4 new qubits."""
+    """
+    In-degree 1: consumes one incoming link wire, 4 new qubits.
+
+    Args:
+        wires (sequence): 5 wires in `circuits.LAYOUT[1]` order: `wires[0]`
+            the fresh k qubit, `wires[1]` the incoming link (slot 1),
+            `wires[2]`, `wires[3]`, `wires[4]` the outgoing links of slots
+            0, 3, 2.
+
+    Caveats:
+        - The slot pattern is interleaved (outgoing slots 0, 3, 2), so no
+          edge-list ordering reproduces it; see `build_circuit`'s `pairs`.
+        - `wires[1]` must be postselected on |0> afterwards.
+    """
     qml.RY(-np.pi, wires=wires[1])
 
     _fresh_intertwiner(wires)
@@ -93,7 +140,18 @@ def circB(wires):
 
 
 def circC(wires):
-    """In-degree 2: consumes two incoming link wires, 2 new qubits."""
+    """
+    In-degree 2: consumes two incoming link wires, 2 new qubits.
+
+    Args:
+        wires (sequence): 4 wires in `circuits.LAYOUT[2]` order: `wires[0]`,
+            `wires[1]` the incoming links of slots 2, 3, and `wires[2]`,
+            `wires[3]` the fresh outgoing links of slots 0, 1.
+
+    Caveats:
+        - The incoming wire `wires[0]` becomes the node's k qubit; only
+          `wires[1]` is postselected on |0>.
+    """
     qml.RY(-np.pi, wires=wires[0])
     qml.RY(-np.pi, wires=wires[1])
 
@@ -110,7 +168,20 @@ def circC(wires):
 
 
 def circD(wires):
-    """In-degree 3: consumes three incoming link wires, 1 new qubit."""
+    """
+    In-degree 3: consumes three incoming link wires, 1 new qubit.
+
+    Args:
+        wires (sequence): 4 wires in `circuits.LAYOUT[3]` order: `wires[0..2]`
+            the incoming links of slots 3, 2, 1, and `wires[3]` the fresh
+            outgoing link of slot 0.
+
+    Caveats:
+        - The incoming slots are reversed (3, 2, 1), an interleaved pattern no
+          edge-list ordering reproduces; see `build_circuit`'s `pairs`.
+        - `wires[0]` becomes the k qubit; `wires[1]`, `wires[2]` must be
+          postselected on |0>.
+    """
     qml.RY(-np.pi, wires=wires[0])
     qml.RY(-np.pi, wires=wires[1])
     qml.RY(-np.pi, wires=wires[2])
@@ -127,7 +198,17 @@ def circD(wires):
 
 
 def circE(wires):
-    """In-degree 4: closes the node, no new qubits."""
+    """
+    In-degree 4: closes the node, no new qubits.
+
+    Args:
+        wires (sequence): 4 wires in `circuits.LAYOUT[4]` order: the incoming
+            links of slots 0, 1, 2, 3.
+
+    Caveats:
+        - `wires[0]` becomes the k qubit; `wires[1..3]` must be postselected
+          on |0>.
+    """
     qml.RY(-np.pi, wires=wires[0])
     qml.RY(-np.pi, wires=wires[1])
     qml.RY(-np.pi, wires=wires[2])
@@ -145,7 +226,15 @@ def circE(wires):
 
 
 def _fresh_intertwiner_alt(wires):
-    """Head of the AA/BB variants: the wires[0] controls act before the flips."""
+    """
+    Head of the AA/BB variants: the wires[0] controls act before the flips.
+
+    Same gates as `_fresh_intertwiner` but with the Pauli-X flips queued
+    before the CNOT/CRY gates targeting `wires[0]`; touches wires 0, 2, 3, 4.
+
+    Args:
+        wires (sequence): the calling block's 5 wires.
+    """
     qml.RY(_THETA, wires=wires[2])
     qml.RY(np.pi / 4, wires=wires[3])
     qml.CNOT(wires=[wires[2], wires[3]])
@@ -169,6 +258,13 @@ def circAA(wires):
 
     Not equivalent to `circA` (the X gates change what the CRYs control on) and
     not used by `spinnet.circuits`; kept from the original block definitions.
+
+    Args:
+        wires (sequence): 5 wires, indexed as in `circA`.
+
+    Caveats:
+        - Not in `BLOCKS` and not covered by `circuits.LAYOUT` or the cost
+          tables; do not substitute it for `circA` in `build_circuit`.
     """
     _fresh_intertwiner_alt(wires)
 
@@ -179,7 +275,16 @@ def circAA(wires):
 
 
 def circBB(wires):
-    """Variant of `circB`; see `circAA`."""
+    """
+    Variant of `circB`; see `circAA`.
+
+    Args:
+        wires (sequence): 5 wires, indexed as in `circB`.
+
+    Caveats:
+        - Not equivalent to `circB`, not in `BLOCKS` and not covered by
+          `circuits.LAYOUT`; do not substitute it in `build_circuit`.
+    """
     qml.RY(-np.pi, wires=wires[1])
 
     _fresh_intertwiner_alt(wires)

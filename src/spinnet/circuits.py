@@ -83,11 +83,20 @@ LAYOUT = {
 
 def _reject_loops(G: nx.Graph) -> None:
     '''
+    Reject graphs with self-loops before compiling them into a circuit.
+
     The circuit compiler handles parallel links but not self-loops: a block
     consumes links from earlier nodes and creates links to later ones, and a
     loop joins two legs of the same node. A node with a self-loop is in a fixed
     pure state and acts on the rest as a single link (two-link reduction), so
     remove it -- join its two neighbours by a link -- before compiling.
+
+    Args:
+        G (nx.Graph or nx.MultiGraph): the graph to check.
+
+    Raises:
+        ValueError: if G has at least one self-loop; the message lists the
+            nodes carrying loops.
     '''
     loops = sorted({e[0] for e in nx.selfloop_edges(G)})
     if loops:
@@ -105,8 +114,17 @@ def indegrees(G: nx.Graph, order: list) -> dict:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph without
             self-loops (parallel links allowed).
         order (list): topological order of the nodes (any permutation).
+
     Returns:
         dict: node -> in-degree in `order`, a key of BLOCK_NAME/LAYOUT.
+
+    Raises:
+        ValueError: if G has self-loops (see `_reject_loops`).
+
+    Caveats:
+        - `order` must contain every node of G; a missing node raises KeyError.
+        - 4-valence is not checked: for other degrees the in-degree may not be
+          a key of BLOCK_NAME/LAYOUT.
     '''
     _reject_loops(G)
     pos = {v: i for i, v in enumerate(order)}
@@ -140,11 +158,27 @@ def metrics(G: nx.Graph, order: list) -> dict:
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
             allowed, no self-loops.
-        order (list): topological order of the nodes.
+        order (list): topological order of the nodes (a permutation of all
+            nodes).
+
     Returns:
-        dict: qubits, projections, depth_model, one_qubit_gates,
-        two_qubit_gates, blocks (the block-name string) and relative_shots
-        (cost in shots relative to the 2n+2 qubit floor).
+        dict: qubits (int, total wires; equals `n_wires` of `build_circuit`),
+            projections (int, wires postselected on |0>), depth_model (int,
+            block-depth-weighted critical path), one_qubit_gates and
+            two_qubit_gates (int totals), blocks (str, block letters A-E in
+            `order`) and relative_shots (cost in shots relative to the 2n+2 qubit
+            floor, 2**(qubits - 2n - 2); 0.5 for a multigraph reaching 2n+1).
+
+    Raises:
+        ValueError: if G has self-loops (see `_reject_loops`).
+
+    Caveats:
+        - The qubit and projection formulas assume a 4-regular graph, which is
+          not validated; an in-degree above 4 raises KeyError.
+        - The tables are measured from the default `spinnet.blocks`; custom
+          blocks passed to `build_circuit` are not reflected.
+        - depth_model overestimates the compiled depth (use `circuit_depth`);
+          the 2**-qubits scaling of the postselection probability is empirical.
     '''
     d = indegrees(G, order)
     pos = {v: i for i, v in enumerate(order)}
@@ -183,10 +217,21 @@ def min_width_order(G: nx.Graph, beam_width: int = 300, seed: int = 0) -> list:
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
             allowed, no self-loops.
-        beam_width (int): states kept per layer; larger is slower and no worse.
-        seed (int): tie-break seed, for reproducibility.
+        beam_width (int): states (visited node subsets) kept per layer;
+            default 300; larger is slower and no worse.
+        seed (int): tie-break seed, for reproducibility; default 0.
+
     Returns:
-        list: node order minimising the number of qubits.
+        list: node labels in the order found, minimising the number of qubits.
+
+    Raises:
+        ValueError: if G has self-loops (see `_reject_loops`).
+
+    Caveats:
+        - Beam search is a heuristic: optimality was observed for n <= 22 but
+          is not guaranteed for larger graphs.
+        - Equal-cost states are ranked randomly, so different seeds may return
+          different (equally good) orders.
     '''
     _reject_loops(G)
     rng = random.Random(seed)
@@ -225,7 +270,7 @@ def min_width_order(G: nx.Graph, beam_width: int = 300, seed: int = 0) -> list:
 
 def min_depth_order(G: nx.Graph, strategy: str = "DSATUR") -> list:
     '''
-    Ordering by colour class, which is depth-optimal.
+    Ordering by colour class, which is depth-optimal for an optimal colouring.
 
     By the Gallai-Roy theorem every acyclic orientation contains a directed
     path on at least chi(G) vertices, and orienting from lower to higher colour
@@ -235,9 +280,19 @@ def min_depth_order(G: nx.Graph, strategy: str = "DSATUR") -> list:
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
             allowed, no self-loops.
-        strategy (str): networkx greedy_color strategy.
+        strategy (str): networkx `greedy_color` strategy; default "DSATUR".
+
     Returns:
-        list: depth-optimal node order.
+        list: node labels sorted by colour (ties in `G.nodes()` order).
+
+    Raises:
+        ValueError: if G has self-loops (see `_reject_loops`).
+
+    Caveats:
+        - The colouring is greedy: if it uses more than chi(G) colours, the
+          longest block path has up to that many nodes and is not optimal.
+        - "Depth" here is the number of block layers, not `depth_model` or
+          `circuit_depth`, and the order typically needs many qubits.
     '''
     _reject_loops(G)
     colour = nx.coloring.greedy_color(nx.Graph(G), strategy=strategy)
@@ -255,11 +310,22 @@ def pareto_order(G: nx.Graph, lam: float, iterations: int = 40000,
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
             allowed, no self-loops.
-        lam (float): weight of depth relative to qubits.
-        iterations (int): annealing steps.
-        seed (int): RNG seed.
+        lam (float): weight of `depth_model` relative to qubits.
+        iterations (int): annealing steps (random swaps of two nodes); default
+            40000.
+        seed (int): RNG seed for the initial shuffle and the moves; default 0.
+
     Returns:
-        list: node order minimising the weighted objective.
+        list: best node order found for the weighted objective.
+
+    Raises:
+        ValueError: if G has self-loops (raised by `metrics`).
+
+    Caveats:
+        - Simulated annealing gives no optimality guarantee; lam = 0 does not
+          reproduce `min_width_order` exactly. Prefer that for pure width.
+        - Every step recomputes `metrics` (O(n) work), so the default 40000
+          steps can be slow on large graphs.
     '''
     rng = random.Random(seed)
     order = list(G.nodes())
@@ -303,7 +369,8 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
             0..N-1; parallel links are allowed, self-loops are not (reduce
             them first, see _reject_loops).
-        order (list): topological order; default `min_width_order(G)`.
+        order (list): topological order (a permutation of all nodes); default
+            None uses `min_width_order(G)`.
         holonomies (dict): {(u, v): 2x2 array} for the link oriented u->v in
             the spin network; for parallel links of a multigraph use
             {(u, v, key): ...} with the MultiGraph edge key ((u, v) is accepted
@@ -313,19 +380,45 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
             leg at the TARGET node v. With the link matrix L[i, j] carrying
             index i at u and j at v, the equivalent network uses
             L' = singlet @ h.T, i.e. L'[i, j] = sum_k h[j, k] singlet[i, k].
-            Inserting a holonomy always changes the postselection probability,
-            even on links where it leaves the normalised state invariant.
-            The convention is shared with `spinnet.holonomy_network`; keys
-            that match no link, and values that are not 2x2 unitaries, raise
-            ValueError.
-        blocks (module or dict): gate blocks keyed "A".."E"; default
-            `spinnet.blocks` (needs PennyLane).
+            Inserting a holonomy in general changes the postselection
+            probability, even on links where it leaves the normalised state
+            invariant (a single holonomy rescales the unnormalised state by
+            tr(h)/2). The convention is shared with
+            `spinnet.holonomy_network`; keys that match no link, and values
+            that are not 2x2 unitaries, raise ValueError.
+        blocks (module or dict): gate blocks, either a dict keyed "A".."E" or
+            a module with functions circA..circE, each called as
+            `f(wires=[...])`; default None uses `spinnet.blocks` (needs
+            PennyLane).
+
     Returns:
         dict: with keys n_wires (total qubit count), res (wires carrying the k
-        indices, one per node, in `order`), proj (wires to postselect on |0>),
-        circuit (nullary function queueing the gates), pairs (leg pairs, leg =
-        4*node + slot, same format as `edges_to_pairs`), k_wire, types, order,
-        slot, plan and directed.
+            indices, one per node, in `order`), proj (wires to postselect on |0>),
+            circuit (nullary function queueing the gates, including the holonomy
+            `QubitUnitary`s; call it inside a QNode or tape), pairs (leg pairs,
+            leg = 4*node + slot, same format as `edges_to_pairs`, aligned with
+            `directed`), k_wire (node -> wire of its k qubit), types (node ->
+            block letter), order (the order used), slot ({(link, node): slot}),
+            plan (list of (block letter, wires, node) in `order`) and directed
+            (links oriented along `order`, (u, v) or (u, v, key)).
+
+    Raises:
+        ValueError: if G has self-loops, or for a holonomy key that matches
+            no link, a bare (u, v) key on parallel links, or a value that is
+            not a 2x2 unitary (see `network._resolve_holonomies`).
+        ImportError: if `blocks` is None and PennyLane is not installed.
+
+    Caveats:
+        - The leg slots come from the interleaved LAYOUT of blocks B and D, so
+          the state equals `flat_network(G)` only up to local unitaries: every
+          MI agrees, state vectors do not.
+        - To compare vectors, build `get_network(links, spec["pairs"], iota)`
+          with `links` ordered as `spec["directed"]` (`singlet @ h.T` where a
+          holonomy acts).
+        - The `proj` wires must be postselected on |0>; the full register is
+          not the spin-network state.
+        - 4-valence and node labels 0..N-1 are not validated here (`pairs`
+          uses 4*node + slot); run `check_four_valent` first.
     '''
     if blocks is None:
         from . import blocks
@@ -409,7 +502,23 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
 
 
 def _device(n_wires):
-    """lightning.qubit if the plugin is installed, else default.qubit."""
+    """
+    lightning.qubit if the plugin is installed, else default.qubit.
+
+    Args:
+        n_wires (int): number of wires of the device.
+
+    Returns:
+        pennylane.devices.Device: a state-vector simulator with `n_wires`
+            wires.
+
+    Raises:
+        ImportError: if PennyLane is not installed.
+
+    Caveats:
+        - Any exception from lightning.qubit (not only a missing plugin) falls
+          back silently to the slower default.qubit.
+    """
     import pennylane as qml
     try:
         return qml.device("lightning.qubit", wires=n_wires)
@@ -422,11 +531,24 @@ def projected_state(spec: dict) -> tuple:
     Run the circuit and postselect: the normalised state on the k wires.
 
     Args:
-        spec (dict): output of `build_circuit`.
+        spec (dict): output of `build_circuit`; uses its circuit, n_wires,
+            res and proj.
+
     Returns:
         tuple: (state, p) where `state` is the normalised 2**N vector on the k
-        wires, ordered as `spec["res"]` (i.e. by `spec["order"]`), and `p` the
-        postselection probability.
+            wires, ordered as `spec["res"]` (i.e. by `spec["order"]`), and `p` the
+            postselection probability (exact, from the simulated state vector).
+
+    Raises:
+        ImportError: if PennyLane is not installed.
+
+    Caveats:
+        - The qubits are in compilation order, not node order; use
+          `circuit_state` for an array indexed by node label.
+        - The whole register (`n_wires`, at least 2N+1 qubits) is simulated as
+          a dense state vector, so memory grows as 2**n_wires.
+        - There is no vanishing-state check: if holonomies make p = 0 the
+          returned state is NaN.
     '''
     import pennylane as qml
     dev = _device(spec["n_wires"])
@@ -451,17 +573,35 @@ def circuit_state(G: nx.Graph, order: list = None, holonomies: dict = None,
 
     `projected_state` returns the k qubits in compilation order; this
     transposes them back to node order 0..N-1, so the result is directly
-    comparable with `contract_state(flat_network(G))` (up to a global phase,
-    which no observable depends on).
+    comparable (up to a global phase, which no observable depends on) with the
+    contracted network built from the compiler's own leg pairing,
+    `get_network(links, spec["pairs"], iota)`, and with
+    `contract_state(flat_network(G))` only up to local unitaries.
 
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
             0..N-1; parallel links allowed, no self-loops.
-        order (list): topological order; default `min_width_order(G)`.
-        holonomies (dict): see `build_circuit`.
-        blocks (module or dict): see `build_circuit`.
+        order (list): topological order; default None uses
+            `min_width_order(G)`.
+        holonomies (dict): see `build_circuit`; default None (flat state).
+        blocks (module or dict): see `build_circuit`; default None
+            (`spinnet.blocks`).
+
     Returns:
         np.ndarray: normalised array of shape (2,)*N, axis i = node i.
+
+    Raises:
+        ValueError: if G has self-loops or a holonomy is invalid (see
+            `build_circuit`).
+        ImportError: if PennyLane is not installed.
+
+    Caveats:
+        - The slot assignment differs from `flat_network(G)` (interleaved
+          blocks B and D): MI agrees, but the vectors differ by local unitaries.
+        - The postselection probability is discarded; call `build_circuit`
+          and `projected_state` to get it.
+        - Simulates all `n_wires` qubits as a dense state vector (see
+          `projected_state`).
     '''
     spec = build_circuit(G, order=order, holonomies=holonomies, blocks=blocks)
     v, _ = projected_state(spec)
@@ -478,10 +618,23 @@ def circuit_depth(G: nx.Graph, order: list = None, blocks=None) -> int:
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
             allowed, no self-loops.
-        order (list): topological order; default `min_width_order(G)`.
-        blocks (module or dict): see `build_circuit`.
+        order (list): topological order; default None uses
+            `min_width_order(G)`.
+        blocks (module or dict): see `build_circuit`; default None
+            (`spinnet.blocks`).
+
     Returns:
         int: circuit depth in elementary gates.
+
+    Raises:
+        ValueError: if G has self-loops.
+        ImportError: if PennyLane is not installed.
+
+    Caveats:
+        - Counts the gates as the blocks queue them (CRY, T, CNOT, ...), not
+          a decomposition into a hardware-native gate set.
+        - Built without holonomies, so holonomy `QubitUnitary` gates are not
+          included.
     '''
     import pennylane as qml
     with qml.tape.QuantumTape() as tape:

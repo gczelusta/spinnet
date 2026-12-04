@@ -68,6 +68,8 @@ plugins:
           paths: [src]
           options:
             docstring_style: google
+            docstring_options:
+              returns_named_value: false
             members_order: source
             show_root_heading: true
             show_source: true

@@ -19,6 +19,22 @@ def get_iota() -> np.ndarray:
     Loaded lazily from the bundled data file and cached. If the data file is
     missing (e.g. a source checkout without package data), `iota` is
     reconstructed from `spinnet.engine.Wigner4j`, which requires sympy.
+
+    Returns:
+        np.ndarray: the real (2, 2, 2, 2, 2) intertwiner, axis 0 = qubit index
+            k, axes 1..4 = leg slots 0..3. The same cached array is returned on
+            every call.
+
+    Raises:
+        ImportError: if the data file is missing and sympy (the `engine` extra)
+            is not installed.
+
+    Caveats:
+        - The returned array is the module-level cache, not a copy: modifying
+          it in place changes every network built afterwards.
+        - The fallback emits a UserWarning; its qubit basis may differ from the
+          bundled one by a local unitary, which leaves MI and entropies unchanged
+          but not basis-dependent quantities (state vectors, RDM entries).
     '''
     global _iota
     if _iota is not None:
@@ -50,5 +66,14 @@ def singlet() -> np.ndarray:
     '''
     The normalised SU(2) singlet carried by every link of the flat state,
     as a (2, 2) matrix: (|01> - |10>) / sqrt(2).
+
+    Returns:
+        np.ndarray: real (2, 2) array [[0, 1], [-1, 0]] / sqrt(2); row = leg at
+            the first end of the link, column = leg at the second end. A new
+            array on every call.
+
+    Caveats:
+        - The singlet is antisymmetric: swapping the two ends of a link flips
+          its sign (and the sign of the state).
     '''
     return np.array([[0.0, 1.0], [-1.0, 0.0]]) / np.sqrt(2.0)

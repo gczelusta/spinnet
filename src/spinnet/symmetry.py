@@ -26,6 +26,21 @@ def _warn_if_holonomies(net: qtn.TensorNetwork) -> None:
     flat state is covariant. With holonomies it is valid only if the holonomy
     assignment is invariant under Aut(G) up to gauge, which is not the case in
     general, not even for the same holonomy on every link.
+
+    Every symmetry-reduced entry point (here, in `entanglement` and in `rdms`)
+    calls this; a new symmetric path must call it too.
+
+    Args:
+        net (qtn.TensorNetwork): the network passed to the symmetric function.
+            It counts as carrying holonomies if a link tensor is tagged with
+            `network.HOLONOMY_TAG` (see `network._has_holonomies`).
+
+    Caveats:
+        - It only warns (UserWarning, `stacklevel=3`, i.e. attributed to the
+          caller of the symmetric function); the computation still proceeds.
+        - Example of a wrong result: K5 with h = e^{-0.7i sigma_x} on every link
+          has MI 0.2049 on the 5-cycle and 0.1218 elsewhere; the symmetric path
+          gives 0.2049 everywhere.
     '''
     if _has_holonomies(net):
         warnings.warn(
@@ -47,6 +62,20 @@ def _subdivision(G: nx.Graph, nodes: list) -> pynauty.Graph:
     G (including any permutation of parallel links and of loops at a node)
     lifts to one. Original vertices are 0..N-1 in the order of `nodes`, link
     vertices N, N+1, ...
+
+    Args:
+        G (nx.Graph or nx.MultiGraph): the graph; every link yielded by
+            `G.edges()` (each parallel link and each self-loop separately)
+            becomes one link vertex, in that order.
+        nodes (list): all nodes of G; `nodes[i]` becomes nauty vertex i.
+
+    Returns:
+        pynauty.Graph: simple graph on N + (number of links) vertices with two
+            colour classes (nodes, links); a single class if G has no links.
+
+    Caveats:
+        - Restrict nauty's generators and orbits to the first N entries to get
+          node data (`_autgrp`); entries N, N+1, ... refer to links.
     '''
     idx = {v: i for i, v in enumerate(nodes)}
     N = len(nodes)
@@ -71,6 +100,21 @@ def _autgrp(G: nx.Graph):
     Simple graphs are passed to nauty directly; graphs with parallel links or
     self-loops go through the coloured subdivision graph (`_subdivision`),
     whose generators and orbits are restricted to the original nodes.
+
+    Args:
+        G (nx.Graph or nx.MultiGraph): graph with nodes labelled 0..N-1.
+
+    Returns:
+        tuple[list[list[int]], list[int]]: `(generators, node_orbits)`.
+            `generators` is a generating set of Aut(G), each a list of length N
+            with `gen[i]` the image of node i; `node_orbits[v]` is nauty's orbit
+            label of v (the least-numbered node of its orbit).
+
+    Caveats:
+        - Nodes must be labelled 0..N-1: the simple-graph path uses the labels
+          as nauty vertex numbers directly.
+        - Automorphisms of the bare graph only; holonomies and the leg-slot
+          wiring are ignored.
     '''
     N = G.number_of_nodes()
     if is_simple(G):
@@ -84,7 +128,20 @@ def _autgrp(G: nx.Graph):
 
 
 def is_vertex_transitive(G: nx.Graph) -> bool:
-    """Check if G is vertex-transitive using pynauty (multigraphs allowed)."""
+    """
+    Check if G is vertex-transitive using pynauty (multigraphs allowed).
+
+    Graphs with parallel links or self-loops go through the coloured
+    subdivision graph (`_subdivision`), so automorphisms respect link
+    multiplicities and loops; simple graphs are passed to nauty directly.
+    Node labels are arbitrary (they are mapped to 0..N-1 internally).
+
+    Args:
+        G (nx.Graph or nx.MultiGraph): the graph.
+
+    Returns:
+        bool: True iff Aut(G) has a single orbit on the nodes.
+    """
     n = G.number_of_nodes()
     if not is_simple(G):
         orbits = pynauty.autgrp(_subdivision(G, list(G.nodes())))[3][:n]
@@ -106,7 +163,16 @@ def is_edge_transitive(G: nx.Graph) -> bool:
 
     For a multigraph every link counts as an edge (parallel links and
     self-loops separately): G is edge-transitive iff the automorphism group
-    acts transitively on its links.
+    acts transitively on its links. A multigraph goes through the coloured
+    subdivision graph (`_subdivision`); a simple graph is tested via
+    vertex-transitivity of its line graph.
+
+    Args:
+        G (nx.Graph or nx.MultiGraph): the graph (node labels arbitrary).
+
+    Returns:
+        bool: True iff Aut(G) acts transitively on the links of G (False for
+            a graph without links).
     """
     if not is_simple(G):
         n = G.number_of_nodes()
@@ -142,9 +208,22 @@ def pair_orbit_reps(pairs: list[tuple[int, int]],
     the result does not depend on the order of `pairs` or of the generators
     (nauty may return different generating sets for isomorphic inputs).
 
+    Args:
+        pairs (list[tuple[int, int]]): canonical node pairs (a <= b), e.g. the
+            canonicalised `network.adjacent_pairs(G, full)`.
+        generators (list[list[int]]): generating permutations of the group,
+            `gen[i]` = image of node i (as returned by `_autgrp`).
+
     Returns:
-        dict mapping each pair to its orbit representative (the smallest pair
-        of the orbit).
+        dict[tuple[int, int], tuple[int, int]]: maps each pair to its orbit
+            representative (the lexicographically smallest pair of the orbit).
+
+    Caveats:
+        - Pairs must be canonical (a <= b): images are canonicalised before the
+          lookup, so a non-canonical pair is never matched as an image and its
+          orbit may come out split.
+        - `pairs` should be a union of orbits; images outside `pairs` are
+          ignored, so for a non-closed set the orbits can come out too fine.
     '''
     parent = {p: p for p in pairs}
 
@@ -179,13 +258,14 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
     Symmetry-reduced exact MI: identical result to
     `entropy.mutual_information_structure`, but uses Aut(G) to contract only ONE
     representative reduced density matrix per pair-orbit, i.e. O(#pair orbits)
-    contractions instead of O(N) + O(E). On vertex-/edge-transitive graphs the
-    number of orbits is O(1), so the cost per graph collapses to a single
-    contraction.
+    contractions instead of one per probed pair. On vertex-/edge-transitive
+    graphs the number of orbits is O(1), so the cost per graph collapses to a
+    single contraction.
 
     The single-node states are never contracted separately: rho_a = Tr_b rho_ab
     for any computed pair (a, b), and every node orbit is hit that way, since
-    each node lies on some edge and edges map to edges under Aut(G).
+    each node lies on some edge and edges map to edges under Aut(G). Only a
+    node on no probed pair (an isolated node) gets its own RDM.
 
     Falls back gracefully to the full scan when Aut(G) is trivial (every node/
     pair is its own orbit), giving the same numbers, just without the speedup.
@@ -203,12 +283,34 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
             links between every pair and the loops at every node).
         full (bool): if True, MI over all node pairs; else every pair of
             distinct adjacent nodes, once (see network.adjacent_pairs).
-        optimize (str or cotengra optimizer): contraction path
-            (default: get_path_optimizer()).
-        dense_max_n (int): see entropy.mutual_information_structure.
+            Default False.
+        optimize (str or cotengra optimizer): contraction path for the
+            network path (default None: get_path_optimizer(), i.e. 'greedy').
+        dense_max_n (int): contract the dense 2^N state once and trace every
+            RDM from it if N <= dense_max_n (default 27); otherwise contract
+            each representative RDM from the network (see entropy._rho_fn).
+        ask_before_contract (bool): print the contraction tree and wait for
+            Enter before each RDM contraction (network path only). Default False.
+        progbar (bool): print progress and show a contraction progress bar
+            (network path only). Default False.
+
     Returns:
-        dict[tuple[int, int], float]: same keys/values as
-        mutual_information_structure.
+        dict[tuple[int, int], float]: pair -> mutual information in bits, with
+            the same keys (pairs as `network.adjacent_pairs` yields them) and
+            values as `mutual_information_structure` (agreeing to 1e-10).
+
+    Raises:
+        ValueError: (from `entropy._rho_fn`) if `net` carries holonomies and
+            its state vanishes.
+
+    Caveats:
+        - Valid for the flat state only: automorphisms come from the bare graph.
+          With holonomies it warns (`_warn_if_holonomies`) and is wrong in
+          general, even for a uniform holonomy (K5, h = e^{-0.7i sigma_x}).
+        - `net` must be the state on G itself: Aut(G) is assumed to be a
+          symmetry of `net`, which is never checked.
+        - Graphs with parallel links or self-loops go through nauty on a
+          coloured subdivision graph (`_subdivision`).
     '''
     _warn_if_holonomies(net)
     N = G.number_of_nodes()
@@ -264,6 +366,32 @@ def mi_from_graph_symmetric(G: nx.Graph, full: bool = False, optimize=None,
     Symmetry-reduced counterpart of `entropy.mi_from_graph`: same result, but
     exploits Aut(G) to contract one representative per orbit (see
     `mutual_information_structure_symmetric`). Big win on symmetric families.
+
+    Builds the FLAT state (j=1/2, trivial holonomy) with
+    `network.flat_network`, so the symmetry reduction is always valid here.
+
+    Args:
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
+            0..N-1; parallel links and self-loops are allowed.
+        full (bool): if True, MI for all node pairs; else for every pair of
+            distinct adjacent nodes, once. Default False.
+        optimize (str or cotengra optimizer): contraction path for the
+            network path (default None: get_path_optimizer()).
+        dense_max_n (int): dense/network threshold on N (default 27; see
+            `mutual_information_structure_symmetric`).
+        ask_before_contract (bool): print the contraction tree and wait for
+            Enter before each RDM contraction (network path only).
+        progbar (bool): print progress / show a progress bar (network path only).
+        simplify (bool): simplify the tensor network after building it
+            (passed to `network.flat_network`). Default False.
+
+    Returns:
+        dict[tuple[int, int], float]: pair -> mutual information (bits), same
+            keys and values as `entropy.mi_from_graph`.
+
+    Raises:
+        ValueError: (from `network.check_four_valent`) if G is not 4-valent or
+            its nodes are not labelled 0..N-1.
     '''
     net = flat_network(G, simplify=simplify)
     return mutual_information_structure_symmetric(net, G, full=full,
