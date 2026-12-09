@@ -96,6 +96,15 @@ en_r, S_r = sn.region_structure_from_graph(G, [[0], [1, 2], [3, 4]])  # ... betw
 geo = sn.geometric_structure_from_graph(G)  # correlations of dihedral angles and volumes
 ```
 
+Named graphs are built in, with fixed labellings and edge orders:
+
+```python
+sn.k5(), sn.octahedron(), sn.k44(), sn.folkman(), sn.doyle_holt(), sn.dipole()
+sn.wreath(6), sn.torus(4, 4), sn.circulant(10, (1, 2))   # W(6,2), T(4,4), Ci10(1,2)
+sn.named_graph("K_{4,4}"), sn.named_graph("T(5,5)")      # look up by name
+sn.standard_graphs()                                     # the survey collection, N <= 25
+```
+
 Lower-level control (custom link states, standalone entropies):
 
 ```python
@@ -240,6 +249,7 @@ spinnet/
 ├── pyproject.toml           package metadata, dependencies and extras
 ├── src/spinnet/          the library
 │   ├── tensors.py           intertwiner tensor (bundled) and link singlet
+│   ├── graphs.py            named graphs: K5, K44, Folkman, Doyle-Holt, wreaths, tori, ...
 │   ├── network.py           conventions, network construction, contraction, RDMs
 │   ├── entropy.py           entropies, MI, MI structures (dense-once / per-RDM)
 │   ├── symmetry.py          nauty automorphisms, transitivity, orbit-reduced MI

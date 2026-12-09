@@ -1,0 +1,3 @@
+# `spinnet.graphs`
+
+::: spinnet.graphs

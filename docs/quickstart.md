@@ -26,6 +26,31 @@ $O(\#\text{orbits})$ contractions instead of one per node and edge:
 mi_sym = sn.mi_from_graph_symmetric(G)      # same numbers, far fewer RDMs
 ```
 
+## Named graphs
+
+The graphs that recur in the analysis are built in (`spinnet.graphs`), each with
+a fixed labelling and edge order, so results are reproducible:
+
+```python
+sn.k5()                     # K5, the boundary of the 4-simplex (N = 5)
+sn.octahedron()             # N = 6
+sn.k44()                    # K_{4,4} (N = 8): zero MI on every edge
+sn.folkman()                # Folkman (N = 20): edge- but not vertex-transitive
+sn.doyle_holt()             # Doyle-Holt (N = 27): vertex- and edge- but not arc-transitive
+sn.graph_14_2()             # the (14,2) graph: vanishing edge MI, not edge-transitive
+sn.dipole()                 # two nodes, four parallel links (nx.MultiGraph)
+
+sn.wreath(6)                # W(6,2) = Ci12(1,5)
+sn.torus(5)                 # T(5,5) = C5 x C5; torus(n, m) for T(n,m)
+sn.circulant(10, (1, 2))    # Ci10(1,2); ring(n) = Ci_n(1,2)
+
+sn.named_graph("K_{4,4}")   # by name; also "Doyle-Holt", "W(8,2)", "T_{4,4}", "Ci_{16}(1,2)"
+sn.standard_graphs()        # {"K5": ..., ..., "Folkman": ...}: the survey collection, N <= 25
+```
+
+Doyle-Holt is large for the default greedy contraction path: pass a cotengra
+optimizer through `optimize=` (see `examples/example_cotengra.py`).
+
 ## Entanglement: concurrence of node pairs
 
 MI measures total correlation. Whether two nodes are *entangled* is decided by

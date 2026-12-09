@@ -1,6 +1,8 @@
 """
 spinnet: exact quantum-information and quantum-geometry structure of
 spin-network states (intertwiner mutual information, entanglement, geometry).
+Named graphs (K5, K44, Folkman, Doyle-Holt, wreaths, tori, ...) are in
+spinnet.graphs.
 
 Closed 4-valent graphs with all links in the fundamental j=1/2 representation.
 The flat state (trivial holonomy) is built by flat_network and used by the
@@ -21,7 +23,7 @@ Quick start:
     import networkx as nx
     import spinnet as sn
 
-    G = nx.circulant_graph(12, [1, 5])        # W(6,2), 4-regular
+    G = sn.wreath(6)                          # W(6,2) = Ci12(1,5), 4-regular
     mi = sn.mi_from_graph_symmetric(G)        # edge MI, orbit-reduced
     mi_full = sn.mi_from_graph(G, full=True)  # all pairs, plain scan
 
@@ -62,6 +64,9 @@ from .geometry import (correlation_matrix, cos_dihedral_operator, dihedral_corre
                        link_slots, node_geometry, node_geometry_structure,
                        oriented_volume_correlation_from_rho, oriented_volume_operator,
                        spin_matrices, volume_operator)
+from .graphs import (circulant, dipole, doyle_holt, folkman, graph_14_2, graph_names,
+                     k44, k5, named_graph, octahedron, ring, standard_graphs, torus,
+                     wreath)
 from .tensors import get_iota, singlet
 from .viz import (draw_mi_graph, draw_pair_structure, draw_region_structure, mi_to_json,
                   pair_stats,
@@ -101,4 +106,6 @@ __all__ = [
     "correlation_matrix", "geometric_correlations_from_rho", "dihedral_correlation_from_rho",
     "oriented_volume_correlation_from_rho", "geometric_structure",
     "geometric_structure_from_graph", "dihedral_correlation", "node_geometry_structure",
+    "k5", "octahedron", "k44", "wreath", "torus", "circulant", "ring", "folkman",
+    "doyle_holt", "graph_14_2", "dipole", "named_graph", "graph_names", "standard_graphs",
 ]

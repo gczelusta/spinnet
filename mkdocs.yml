@@ -34,6 +34,7 @@ nav:
   - Method: method.md
   - API reference:
       - spinnet.tensors: api/tensors.md
+      - spinnet.graphs: api/graphs.md
       - spinnet.network: api/network.md
       - spinnet.entropy: api/entropy.md
       - spinnet.symmetry: api/symmetry.md

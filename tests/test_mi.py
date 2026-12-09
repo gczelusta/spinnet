@@ -1510,6 +1510,79 @@ def test_rdm_checkpoint_rejects_other_state():
                        full=True, save_path=p1)
 
 
+def test_named_graphs():
+    import pynauty
+
+    sizes = {"K5": 5, "octahedron": 6, "K44": 8, "T(3,3)": 9, "T(4,4)": 16, "T(5,5)": 25,
+             "W(6,2)": 12, "W(8,2)": 16, "W(12,2)": 24, "Ci10(1,2)": 10, "Ci16(1,2)": 16,
+             "graph_14_2": 14, "Folkman": 20}
+    std = sn.standard_graphs()
+    assert {k: G.number_of_nodes() for k, G in std.items()} == sizes
+    for name, G in std.items():
+        sn.check_four_valent(G)
+        assert list(sn.named_graph(name).edges()) == list(G.edges()), name
+    # fixed labellings: shared with the CPC test run input
+    g6 = {"K5": "D~{", "octahedron": "E}lw", "graph_14_2": "M???FbgxFCBoF_F_?",
+          "Folkman": "Ss`_GH_?G@K??@?@BW?ooE?oBW?EE??u?"}
+    for name, s in g6.items():
+        assert list(std[name].edges()) == list(nx.from_graph6_bytes(s.encode()).edges())
+    # families and aliases
+    assert list(sn.wreath(6).edges()) == list(nx.circulant_graph(12, [1, 5]).edges())
+    assert nx.is_isomorphic(sn.named_graph("W(3,2)"), sn.octahedron())
+    assert nx.is_isomorphic(sn.ring(5), sn.k5())
+    for alias, ref in [("$K_{4,4}$", "K44"), ("K4,4", "K44"), ("K_5", "K5"), ("holt", "Doyle-Holt"),
+                       ("(14,2)", "graph_14_2"), ("T_{4,4}", "T(4,4)"), ("T(4)", "T(4,4)"),
+                       ("W8", "W(8,2)"), ("Ci_{10}(1,2)", "Ci10(1,2)")]:
+        assert list(sn.named_graph(alias).edges()) == list(sn.named_graph(ref).edges()), alias
+    assert sn.named_graph("T(3,4)").number_of_nodes() == 12
+    for name in sn.graph_names():
+        sn.check_four_valent(sn.named_graph(name))
+    for bad, exc in [("W(2,2)", ValueError), ("T(2,5)", ValueError), ("Ci8(1,4)", ValueError),
+                     ("Petersen", KeyError)]:
+        try:
+            sn.named_graph(bad)
+        except exc:
+            pass
+        else:
+            raise AssertionError(f"{bad} accepted")
+
+    # Folkman: semisymmetric (edge- but not vertex-transitive), bipartite, |Aut| = 3840
+    F = sn.folkman()
+    assert nx.is_bipartite(F) and sn.is_edge_transitive(F) and not sn.is_vertex_transitive(F)
+
+    def aut(G):
+        g = pynauty.Graph(G.number_of_nodes(), adjacency_dict={v: list(G[v]) for v in G})
+        return pynauty.autgrp(g)
+
+    assert round(aut(F)[1]) == 3840
+    # Doyle-Holt: half-transitive (vertex- and edge- but not arc-transitive), |Aut| = 54
+    H = sn.doyle_holt()
+    sn.check_four_valent(H)
+    assert H.number_of_nodes() == 27 and nx.girth(H) == 5 and nx.diameter(H) == 3
+    assert sn.is_vertex_transitive(H) and sn.is_edge_transitive(H)
+    gens, order = aut(H)[:2]
+    assert round(order) == 54
+    arcs = list(H.edges()) + [(v, u) for u, v in H.edges()]
+    orbit = {a: a for a in arcs}
+
+    def find(a):
+        while orbit[a] != a:
+            a = orbit[a]
+        return a
+
+    for p in gens:
+        for u, v in arcs:
+            orbit[find((u, v))] = find((p[u], p[v]))
+    assert len({find(a) for a in arcs}) == 2                  # not arc-transitive
+
+    # physics through the named graphs
+    assert abs(sn.mi_from_graph(sn.k5())[(0, 1)] - K5_EDGE_MI) < 1e-6
+    assert max(sn.mi_from_graph_symmetric(sn.k44()).values()) < 1e-10
+    D = sn.dipole()
+    assert isinstance(D, nx.MultiGraph) and D.number_of_edges() == 4
+    assert abs(sn.mi_from_graph(D)[(0, 1)] - 2.0) < 1e-10    # a Bell pair of intertwiner qubits
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items())
              if name.startswith("test_") and callable(fn)]
