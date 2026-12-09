@@ -289,14 +289,18 @@ The report goes to stdout and is compared line by line with
 
 ```bash
 python benchmarks/bench_scaling.py --profile quick   # laptop, minutes
+python benchmarks/bench_scaling.py --profile long    # desktop, a few hours, >= 24 GiB RAM
 python benchmarks/bench_scaling.py --profile full    # workstation, hours, >= 32 GiB RAM
 python benchmarks/bench_orbits.py --graph-dir .. --nmax 12
 python benchmarks/make_paper_assets.py               # figures + numbers for the paper
 ```
 
-Profiles `pi` / `quick` / `full` differ in sizes and memory caps; dense states
-at N >= 22 and T(5,5) on the network path freeze a 4 GiB machine. An
-interrupted run continues with `--resume`.
+Profiles `pi` / `quick` / `long` / `full` differ in sizes and memory caps; dense
+states at N >= 22 and T(5,5) on the network path freeze a 4 GiB machine. The
+`long` profile (random graphs to N = 32 with five seeds, where the per-RDM
+network path overtakes the dense one) runs every call in a worker process that
+is killed after a time or memory limit, and skips graphs whose contraction width
+exceeds a cap. An interrupted run continues with `--resume`.
 
 ## Documentation
 

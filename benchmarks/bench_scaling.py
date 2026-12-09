@@ -20,12 +20,24 @@ Profiles:
   pi     what a 4 GiB Raspberry Pi survives (W(n,2) to N=30, T(n,n) to N=16):
          the numbers in the CPC manuscript as first drafted;
   quick  a laptop with >= 16 GiB RAM (minutes), adds random graphs;
+  long   a desktop with >= 24 GiB RAM (a few hours): random graphs to N=32
+         with five seeds, to see where the per-RDM network path overtakes the
+         dense one; W(n,2) to N=60, tori to N=49; dense states up to N=27 (the
+         library's default dense_max_n);
   full   the production benchmark, meant for a workstation with >= 32 GiB
          (hours): larger N, all-pairs structures, more random graphs, repeats.
 
-A method is dropped from a family as soon as one size exceeds the profile's
-per-call `budget` seconds (larger sizes would only be slower), so a profile
-always terminates. Every timing is checked against the dense/network
+With `timeout`, every timed call runs in a separate worker process that is
+killed after `timeout` seconds or when it exceeds `mem_limit_gib` of address
+space; such a call is recorded under "timeouts" or "errors" instead of
+stalling or freezing the machine. With `width_cap`, the network methods are
+skipped for a graph whose widest pair RDM (greedy path) has more than
+2^width_cap entries. The +sym methods are skipped for graphs without
+automorphisms, where they repeat the plain ones.
+
+A method is dropped from a family once one size exceeds the profile's per-call
+`budget` seconds (larger sizes would only be slower), after all seeds of that
+size have run, so every size has the same seeds; a profile always terminates. Every timing is checked against the dense/network
 reference: all methods must agree to 1e-10 bits or the run aborts.
 
     python benchmarks/bench_scaling.py --profile quick
@@ -35,10 +47,13 @@ reference: all methods must agree to 1e-10 bits or the run aborts.
 
 import argparse
 import json
+import multiprocessing as mp
 import os
 import platform
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime, timezone
 
 import networkx as nx
@@ -73,6 +88,24 @@ PROFILES = {
         budget=120.0,
         repeats=1,
         random_seeds=[1, 2],
+    ),
+    # A desktop with >= 24 GiB RAM: a few hours. Every call is isolated and
+    # killed after `timeout` s; widths above 2^28 entries (2 GiB per tensor)
+    # are not attempted on the network path.
+    "long": dict(
+        families={
+            "W(n,2)": list(range(3, 31)),            # N = 6 .. 60
+            "T(n,n)": [3, 4, 5, 6, 7],               # N = 9 .. 49
+            "random": list(range(8, 33, 2)),         # N = 8 .. 32
+        },
+        modes=["edges"],
+        dense_cap=27,          # 2^27 amplitudes = 1 GiB, the default dense_max_n
+        budget=600.0,
+        timeout=600.0,
+        mem_limit_gib=16,
+        width_cap=28,
+        repeats=1,
+        random_seeds=[1, 2, 3, 4, 5],
     ),
     "full": dict(
         families={
@@ -115,6 +148,57 @@ def contraction_width(G: nx.Graph) -> float:
     out = (f'k{a}', f'k{b}', f'k{a}_b', f'k{b}_b')
     tree = (net & bra).contraction_tree(optimize='greedy', output_inds=out)
     return float(tree.contraction_width())
+
+
+def max_pair_width(G: nx.Graph) -> float:
+    '''Largest contraction width (greedy) over the edge RDMs of G.'''
+    net = sn.flat_network(G)
+    bra0 = net.conj().reindex({ix: ix + '_b' for ix in net.inner_inds()})
+    w = 0.0
+    for a, b in sorted({tuple(sorted(e)) for e in G.edges()}):
+        bra = bra0.reindex({f'k{a}': f'k{a}_b', f'k{b}': f'k{b}_b'})
+        out = (f'k{a}', f'k{b}', f'k{a}_b', f'k{b}_b')
+        tree = (net & bra).contraction_tree(optimize='greedy', output_inds=out)
+        w = max(w, float(tree.contraction_width()))
+    return w
+
+
+def _limit_memory(gib):
+    if gib:
+        import resource
+        lim = int(gib * 2**30)
+        resource.setrlimit(resource.RLIMIT_AS, (lim, lim))
+
+
+class Worker:
+    '''One spawned worker process for timed calls, replaced after a timeout.'''
+
+    def __init__(self, mem_gib):
+        self.mem_gib = mem_gib
+        self._start()
+
+    def _start(self):
+        self.ex = ProcessPoolExecutor(1, mp_context=mp.get_context("spawn"),
+                                      initializer=_limit_memory,
+                                      initargs=(self.mem_gib,))
+
+    def _kill(self):
+        for proc in list(getattr(self.ex, "_processes", {}).values()):
+            proc.kill()
+        self.ex.shutdown(wait=False, cancel_futures=True)
+        self._start()
+
+    def run(self, timeout, *args):
+        '''(seconds, mi), or ("timeout", None) / ("error: ...", None).'''
+        fut = self.ex.submit(run_method, *args)
+        try:
+            return fut.result(timeout=timeout)
+        except FutureTimeout:
+            self._kill()
+            return "timeout", None
+        except Exception as exc:                    # MemoryError, killed worker
+            self._kill()
+            return f"error: {type(exc).__name__}", None
 
 
 def run_method(method: str, G: nx.Graph, full: bool, dense_cap: int):
@@ -188,28 +272,44 @@ def main() -> int:
             res["records"] = json.load(fh)["records"]
         done = {(r["family"], r["N"], r["seed"], r["mode"]): r for r in res["records"]}
     families = args.families or list(prof["families"])
+    worker = Worker(prof.get("mem_limit_gib")) if prof.get("timeout") else None
     for mode in prof["modes"]:
         full = mode == "full"
         for fam in families:
             seeds = prof["random_seeds"] if fam == "random" else [None]
             dropped: set[str] = set()
             for n in prof["families"][fam]:
+                exceeded: set[str] = set()     # dropped after all seeds of this n
                 for seed in seeds:
                     G = family_graph(fam, n, seed or 1)
                     N = G.number_of_nodes()
                     if (fam, N, seed, mode) in done:
                         old = done[(fam, N, seed, mode)]
-                        dropped |= {m for m, t in old["times"].items() if t > prof["budget"]}
-                        dropped |= set(old.get("skipped", {}))
+                        exceeded |= {m for m, t in old["times"].items() if t > prof["budget"]}
+                        exceeded |= {m for m, v in old.get("skipped", {}).items()
+                                     if not isinstance(v, str)}   # predicted time
+                        exceeded |= set(old.get("timeouts", {}))
+                        exceeded |= set(old.get("errors", {}))
                         continue
                     rec = dict(family=fam, n=n, seed=seed, N=N, mode=mode,
                                width=contraction_width(G),
                                vertex_transitive=sn.is_vertex_transitive(G),
                                edge_transitive=sn.is_edge_transitive(G),
-                               times={}, contractions={}, skipped={})
+                               times={}, contractions={}, skipped={},
+                               timeouts={}, errors={}, not_applicable=[])
+                    no_aut = not _autgrp(G)[0]
+                    if prof.get("width_cap"):
+                        rec["width_max"] = max_pair_width(G)
                     ref = None
                     for m in METHODS:
                         if m in dropped or (m.startswith("dense") and N > prof["dense_cap"]):
+                            continue
+                        if worker and m.endswith("+sym") and no_aut:
+                            rec["not_applicable"].append(m)   # same as the plain scan
+                            continue
+                        if (m.startswith("network") and prof.get("width_cap")
+                                and rec["width_max"] > prof["width_cap"]):
+                            rec["skipped"][m] = f"width {rec['width_max']:.0f}"
                             continue
                         sym = m + "+sym"
                         if m == "network" and sym in rec["times"]:
@@ -217,12 +317,26 @@ def main() -> int:
                                    / n_contractions(G, sym, full))
                             if est > prof["budget"]:
                                 rec["skipped"][m] = est   # predicted seconds
-                                dropped.add(m)
+                                exceeded.add(m)
                                 continue
                         ts = []
                         for _ in range(prof["repeats"]):
-                            t, mi = run_method(m, G, full, prof["dense_cap"])
+                            if worker:
+                                t, mi = worker.run(prof["timeout"], m, G, full,
+                                                   prof["dense_cap"])
+                            else:
+                                t, mi = run_method(m, G, full, prof["dense_cap"])
+                            if mi is None:
+                                break
                             ts.append(t)
+                        if mi is None:
+                            if t == "timeout":
+                                rec["timeouts"][m] = prof["timeout"]
+                                exceeded.add(m)
+                            else:
+                                rec["errors"][m] = t
+                                exceeded.add(m)       # larger N will not fit either
+                            continue
                         if ref is None:
                             ref = mi
                         err = max(abs(mi[k] - ref[k]) for k in ref)
@@ -232,13 +346,17 @@ def main() -> int:
                         rec["times"][m] = min(ts)
                         rec["contractions"][m] = n_contractions(G, m, full)
                         if min(ts) > prof["budget"]:
-                            dropped.add(m)
-                    print(f"{mode:5s} {fam:7s} N={N:3d} w={rec['width']:5.1f} "
-                          + "  ".join(f"{m}={t:8.3f}s" for m, t in rec["times"].items()),
+                            exceeded.add(m)
+                    print(f"{mode:5s} {fam:7s} N={N:3d} seed={seed} w={rec['width']:5.1f} "
+                          + "  ".join(f"{m}={t:8.3f}s" for m, t in rec["times"].items())
+                          + "".join(f"  {m}=TIMEOUT" for m in rec["timeouts"])
+                          + "".join(f"  {m}={e}" for m, e in rec["errors"].items())
+                          + "".join(f"  {m} skipped ({why})" for m, why in rec["skipped"].items()),
                           flush=True)
                     res["records"].append(rec)
                     with open(path, "w") as fh:     # keep partial results
                         json.dump(res, fh, indent=1)
+                dropped |= exceeded
                 if all(m in dropped or (m.startswith("dense") and N >= prof["dense_cap"])
                        for m in METHODS):
                     break                       # nothing left that could run

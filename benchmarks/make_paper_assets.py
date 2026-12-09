@@ -1,7 +1,7 @@
 """
 Turn benchmark results into the figures and number macros of the CPC paper.
 
-Reads   benchmarks/results/scaling_{full,quick,pi}.json  (largest available)
+Reads   benchmarks/results/scaling_{full,long,quick,pi}.json  (largest available)
         benchmarks/results/orbits_{full,quick}.json    (full preferred)
         tests/test_mi.py, src/spinnet/            (counts for the text)
 Writes  <paper>/figures/fig_scaling.pdf, fig_width.pdf, fig_orbits.pdf
@@ -74,7 +74,7 @@ def save(fig, path: str) -> None:
 
 
 def load(kind: str):
-    for prof in ("full", "quick", "pi"):
+    for prof in ("full", "long", "quick", "pi"):
         p = os.path.join(HERE, "results", f"{kind}_{prof}.json")
         if os.path.exists(p):
             with open(p) as fh:
@@ -91,6 +91,34 @@ def records(data, family, mode="edges"):
     return dict(sorted(by_n.items()))
 
 
+def median_time(rs, m):
+    """Median wall time of method m over the seeds of one size.
+
+    A seed on which m timed out, failed or was skipped counts as slower than
+    every finished one, so the median is finite only if at least half of the
+    seeds finished: dropping the slow seeds would bias the curve downwards.
+    Single-seed families get their one time.
+    """
+    ts = sorted(r["times"].get(m, np.inf) for r in rs)
+    k = len(ts)
+    return ts[k // 2] if k % 2 else 0.5 * (ts[k // 2 - 1] + ts[k // 2])
+
+
+def curve(recs, m):
+    """(N, median time) for the sizes where the median of m is finite."""
+    pts = [(N, median_time(rs, m)) for N, rs in recs.items()]
+    return [N for N, t in pts if np.isfinite(t)], [t for N, t in pts if np.isfinite(t)]
+
+
+def crossing(recs, slow="network", fast="dense"):
+    """Smallest N from which the median of `slow` beats that of `fast`."""
+    for N, rs in recs.items():
+        a, b = median_time(rs, slow), median_time(rs, fast)
+        if np.isfinite(a) and np.isfinite(b) and a < b:
+            return N
+    return None
+
+
 def fig_scaling(data, path):
     fams = [f for f in ("W(n,2)", "T(n,n)", "random")
             if any(r["family"] == f for r in data["records"])]
@@ -99,11 +127,17 @@ def fig_scaling(data, path):
     for ax, fam in zip(axes, fams):
         recs = records(data, fam)
         for m, (c, mk, ls, filled, lab) in STYLE.items():
-            xs = [N for N, rs in recs.items() if all(m in r["times"] for r in rs)]
-            ys = [np.mean([r["times"][m] for r in recs[N]]) for N in xs]
+            if fam == "random" and m.endswith("+sym"):
+                continue        # no automorphisms: identical to the plain scan
+            xs, ys = curve(recs, m)
             if xs:
                 ax.plot(xs, ys, color=c, marker=mk, ls=ls, label=lab,
                         mfc=c if filled else "white", mec=c)
+            if any(len(rs) > 1 for rs in recs.values()):     # every seed, faint
+                pts = [(N, r["times"][m]) for N, rs in recs.items() for r in rs
+                       if m in r["times"]]
+                if pts:
+                    ax.scatter(*zip(*pts), s=6, color=c, alpha=0.3, lw=0, zorder=1)
         ax.set_yscale("log")
         ax.set_xlabel("number of nodes $N$")
         ax.set_title(FAMILY_TEX[fam], fontsize=8)
@@ -205,18 +239,28 @@ def write_numbers(gen: str, scal, scal_prof, orb, orb_prof) -> None:
         out.append(macro("BenchPython", env.get("python")))
         out.append(macro("BenchQuimb", env["versions"].get("quimb")))
         out.append(macro("BenchDenseCap", scal["settings"]["dense_cap"]))
+        st = scal["settings"]
+        out.append(macro("BenchTimeout", f"{st.get('timeout') or st['budget']:.0f}"))
+        out.append(macro("BenchMemLimit", st.get("mem_limit_gib") or "--"))
+        out.append(macro("BenchWidthCap", st.get("width_cap") or "--"))
         for fam, tag in (("W(n,2)", "W"), ("T(n,n)", "T"), ("random", "R")):
             recs = records(scal, fam)
             if not recs:
                 continue
             for m, mtag in (("network+sym", "NetSym"), ("network", "Net"),
                             ("dense", "Dense")):
-                ok = [N for N, rs in recs.items() if all(m in r["times"] for r in rs)]
-                if ok:
-                    N = max(ok)
-                    t = np.mean([r["times"][m] for r in recs[N]])
-                    out.append(macro(f"Bench{tag}{mtag}MaxN", N))
-                    out.append(macro(f"Bench{tag}{mtag}MaxNTime", f"{t:.2g}"))
+                xs, ys = curve(recs, m)
+                if xs:
+                    out.append(macro(f"Bench{tag}{mtag}MaxN", xs[-1]))
+                    out.append(macro(f"Bench{tag}{mtag}MaxNTime", f"{ys[-1]:.2g}"))
+            xd, _ = curve(recs, "dense")
+            if xd:                      # network median where dense stops
+                t = median_time(recs[xd[-1]], "network")
+                out.append(macro(f"Bench{tag}NetAtDenseMaxNTime",
+                                 f"{t:.2g}" if np.isfinite(t) else "--"))
+            cross = crossing(recs)
+            out.append(macro(f"Bench{tag}CrossN", cross if cross else "none"))
+            out.append(macro(f"Bench{tag}Seeds", max(len(rs) for rs in recs.values())))
             # speed-up of the orbit reduction on the network path, largest common N
             common = [N for N, rs in recs.items()
                       if all("network" in r["times"] and "network+sym" in r["times"]
@@ -227,8 +271,10 @@ def write_numbers(gen: str, scal, scal_prof, orb, orb_prof) -> None:
                              for r in recs[N]])
                 out.append(macro(f"Bench{tag}SymSpeedup", f"{s:.0f}"))
                 out.append(macro(f"Bench{tag}SymSpeedupN", N))
+            wN = max(recs, key=lambda N: np.mean([r["width"] for r in recs[N]]))
             out.append(macro(f"Bench{tag}MaxWidth",
-                             f"{max(np.mean([r['width'] for r in rs]) for rs in recs.values()):.0f}"))
+                             f"{np.mean([r['width'] for r in recs[wN]]):.0f}"))
+            out.append(macro(f"Bench{tag}MaxWidthN", wN))
     if orb:
         rows = orb["rows"]
         last = rows[-1]
@@ -252,7 +298,8 @@ def write_numbers(gen: str, scal, scal_prof, orb, orb_prof) -> None:
                 if name not in have:
                     out.append(macro(name, r"\TODO{run bench\_scaling}"))
         for name in (f"Bench{tag}SymSpeedup", f"Bench{tag}SymSpeedupN",
-                     f"Bench{tag}MaxWidth"):
+                     f"Bench{tag}MaxWidth", f"Bench{tag}CrossN", f"Bench{tag}Seeds",
+                     f"Bench{tag}MaxWidthN", f"Bench{tag}NetAtDenseMaxNTime"):
             if name not in have:
                 out.append(macro(name, r"\TODO{run bench\_scaling}"))
     with open(os.path.join(gen, "numbers.tex"), "w") as fh:
