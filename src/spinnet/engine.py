@@ -4,7 +4,7 @@ holonomies). Requires sympy (optional dependency: `spinnet[engine]`).
 
 Verbatim port of the research module `lqg_tensors.py`; the duplicated
 `edges_to_pairs` was removed in favour of the canonical one in
-`spinnet.network` (identical leg convention: leg index = 4*node + slot).
+`spinnet.network` (identical leg convention: `leg index = 4*node + slot`).
 """
 from .network import edges_to_pairs
 
@@ -145,39 +145,41 @@ def _contract_labeled(arrays, inputs, output):
 
 
 def contract_network(T, pairs, H=None, n_tensors=None):
-    """
-    Contract n rank-5 tensors with indices (k, m0, m1, m2, m3), inserting a
-    rank-2 link tensor H on every contracted edge:
+    r"""
+    Contract $n$ rank-5 tensors with indices $(k, m_0, m_1, m_2, m_3)$, inserting a
+    rank-2 link tensor $H$ on every contracted edge:
 
-        sum_{s,t}  T_i[k_i, ..., s, ...]  H_p[s, t]  T_j[k_j, ..., t, ...]
+    $$
+    \sum_{s,t} (T_i)_{k_i \dots s \dots}\,(H_p)_{st}\,(T_j)_{k_j \dots t \dots}
+    $$
 
     Args:
         T (array-like or list of array-like): one rank-5 array of shape
-            (d,)*5 used for every node, or a list of n such arrays (one per
+            `(d,)*5` used for every node, or a list of n such arrays (one per
             node). When a list is given each tensor may have a different
             shape, provided paired m-slot dimensions are consistent. sympy
             Arrays and numpy arrays are accepted.
         pairs (list of (a, b)): one pair of slots per link. Slot s = tensor
-            (s//4), m-index (s%4). Every slot must appear exactly once.
+            `s//4`, m-index `s%4`. Every slot must appear exactly once.
         H (None, array or list of arrays): link tensors.
             None -> identity on every edge (requires square slots);
-            single (d, d) array -> same H on every edge;
-            (n_pairs, d, d) array -> H[p] on pair p;
-            list of len(pairs) (d_a, d_b) arrays -> one H per pair, in pair
-            order. The first index of H_p contracts with slot a, the second
+            single `(d, d)` array -> same H on every edge;
+            `(n_pairs, d, d)` array -> `H[p]` on pair p;
+            list of `len(pairs)` `(d_a, d_b)` arrays -> one H per pair, in pair
+            order. The first index of $H_p$ contracts with slot a, the second
             with slot b. Default None.
         n_tensors (int or None): number of node tensors; default None infers
-            it from len(T) or, for a single T, from the largest slot.
+            it from `len(T)` or, for a single T, from the largest slot.
 
     Returns:
-        np.ndarray: numpy object-ndarray of shape (k0, k1, ...) where
-            k_i = T_i.shape[0], one axis per node in node order; entries are sympy
+        np.ndarray: numpy object-ndarray of shape `(k0, k1, ...)` where
+            `k_i = T_i.shape[0]`, one axis per node in node order; entries are sympy
             expressions (or Python/numpy numbers for numeric input). Not normalised.
 
     Raises:
-        ValueError: if len(T) conflicts with `n_tensors`; if a tensor is not
-            rank 5; if the number of pairs is not 2*n_tensors; if a slot is out
-            of range or does not appear exactly once; if H=None meets a
+        ValueError: if `len(T)` conflicts with `n_tensors`; if a tensor is not
+            rank 5; if the number of pairs is not `2*n_tensors`; if a slot is out
+            of range or does not appear exactly once; if `H=None` meets a
             non-square slot pair; if an H list has the wrong length or an H has
             the wrong shape; or (from `_pair_einsum`) if a pairwise step needs
             more than 52 labels.
@@ -280,15 +282,15 @@ def contract_network(T, pairs, H=None, n_tensors=None):
     return _contract_labeled(T_list + H_list, T_subs + H_subs, out_sub)
 
 def spins_range(j : int | Integer | Rational) -> list[Rational]:
-    '''
-    Return list of magnetic numbers for given spin j.
+    r'''
+    Return list of magnetic numbers for given spin $j$.
     
     Args:
         j (int or Rational): Spin value (integer or half-integer).
 
     Returns:
-        list of Rational: List of magnetic numbers for given spin j, as sympy
-            numbers in ascending order -j, -j+1, ..., j (the index order used by
+        list of Rational: List of magnetic numbers for given spin $j$, as sympy
+            numbers in ascending order $-j, -j+1, \dots, j$ (the index order used by
             every tensor in this module).
 
     Raises:
@@ -310,15 +312,15 @@ def spins_range(j : int | Integer | Rational) -> list[Rational]:
 
 def magnetic_num_to_id(m : int | Integer | Rational, j : int | Integer | Rational) -> int:
     '''
-    Return index of magnetic number m in range of spin j.
+    Return index of magnetic number $m$ in range of spin $j$.
     
     Args:
         m (int or Rational): Magnetic number.
         j (int or Rational): Spin value (integer or half-integer).
 
     Returns:
-        int: Index of magnetic number m in range of spin j (0 for m = -j,
-            2j for m = j; see spins_range).
+        int: Index of magnetic number $m$ in range of spin $j$ (0 for $m = -j$,
+            $2j$ for $m = j$; see spins_range).
 
     Raises:
         ValueError: If m is not in range of spin j, or (from spins_range) if
@@ -341,18 +343,25 @@ def magnetic_num_to_id(m : int | Integer | Rational, j : int | Integer | Rationa
             return i
 
 class Wigner4j:
-    '''
+    r'''
     Class representing the Wigner 4j-symbol tensor.
 
-    The 4-valent intertwiners in the (j1 j2) coupling channel, labelled by the
-    intermediate spin k: iota_k = sum_m sqrt(2k+1) (-1)^(k-m)
-    (j1 j2 k; m1 m2 m) (k j3 j4; -m m3 m4). The k-slices are orthonormal, so
+    The 4-valent intertwiners in the $(j_1 j_2)$ coupling channel, labelled by the
+    intermediate spin $k$:
+
+    $$
+    \iota_k = \sum_m \sqrt{2k+1}\,(-1)^{k-m}
+    \begin{pmatrix} j_1 & j_2 & k\\ m_1 & m_2 & m\end{pmatrix}
+    \begin{pmatrix} k & j_3 & j_4\\ -m & m_3 & m_4\end{pmatrix}.
+    $$
+
+    The $k$-slices are orthonormal, so
     `tensor_numeric()` can serve as `iota` in `geometry` (with `two_j`).
     Constructor arguments are documented in `__init__`.
     '''
     def __init__(self, j1 : int | Integer | Rational, j2 : int | Integer | Rational, j3 : int | Integer | Rational, j4 : int | Integer | Rational) -> None:
-        '''
-        Initialize the Wigner4j tensor for given spins j1, j2, j3, j4.
+        r'''
+        Initialize the Wigner4j tensor for given spins $j_1, j_2, j_3, j_4$.
 
         Computes the allowed intermediate spins (`list_k`, `num_k`); the
         tensor itself is built lazily by `tensor_symbolic`.
@@ -370,7 +379,7 @@ class Wigner4j:
         Caveats:
             - Half-integers must be sympy Rationals (`S(1)/2`); Python floats
               make sympy raise ValueError.
-            - If no k is allowed (triangle or parity violated), `list_k` is
+            - If no $k$ is allowed (triangle or parity violated), `list_k` is
               empty and `num_k` = 0: there is no intertwiner. This is not an error.
         '''
         self.j1 = j1
@@ -383,19 +392,19 @@ class Wigner4j:
         self._tensor_numeric = None
 
     def _allowed_k(self) -> list[int | Integer |Rational]:
-        """
-        Return the list of allowed intermediate spins k for given j1, j2, j3, j4,
+        r"""
+        Return the list of allowed intermediate spins $k$ for given $j_1, j_2, j_3, j_4$,
         using SymPy numbers (Integer/Rational).
 
-        k runs over the overlap of the triangle ranges |j1-j2| <= k <= j1+j2
-        and |j3-j4| <= k <= j3+j4, with j1+j2+k integer.
+        $k$ runs over the overlap of the triangle ranges $|j_1-j_2| \le k \le j_1+j_2$
+        and $|j_3-j_4| \le k \le j_3+j_4$, with $j_1+j_2+k$ integer.
 
         Returns:
-            list of int | Integer | Rational: List of allowed intermediate spins k,
+            list of int | Integer | Rational: List of allowed intermediate spins $k$,
                 ascending; empty if the triangle or parity conditions fail.
 
         Raises:
-            ValueError: if a 2*j is known not to be an integer, or if a spin is
+            ValueError: if a $2j$ is known not to be an integer, or if a spin is
                 symbolic (integrality unknown).
         """
 
@@ -438,9 +447,9 @@ class Wigner4j:
         return [K / 2 for K in Ks]
     
     def tensor_symbolic(self) -> MutableDenseNDimArray:
-        '''
+        r'''
         Return the symbolic Wigner 4j-symbol tensor as a MutableDenseNDimArray.
-        The tensor has shape (num_k, 2*j1+1, 2*j2+1, 2*j3+1, 2*j4+1). If computed before, return cached version.
+        The tensor has shape `(num_k, 2*j1+1, 2*j2+1, 2*j3+1, 2*j4+1)`. If computed before, return cached version.
 
         Returns:
             MutableDenseNDimArray: Symbolic Wigner 4j-symbol tensor (exact sympy
@@ -449,7 +458,7 @@ class Wigner4j:
 
         Caveats:
             - Cost grows fast with the spins: one pair of sympy `wigner_3j`
-              calls per (k, m1..m4, m) combination.
+              calls per $(k, m_1, \dots, m_4, m)$ combination.
             - The cached array itself is returned (mutable): modifying it
               changes the cache (and `tensor_numeric()` if not computed yet).
         '''
@@ -471,7 +480,7 @@ class Wigner4j:
     def tensor_numeric(self) -> np.ndarray:
         '''
         Return the numeric Wigner 4j-symbol tensor as a numpy array of dtype float64.
-        The tensor has shape (num_k, 2*j1+1, 2*j2+1, 2*j3+1, 2*j4+1). If computed before, return cached version.
+        The tensor has shape `(num_k, 2*j1+1, 2*j2+1, 2*j3+1, 2*j4+1)`. If computed before, return cached version.
 
         Returns:
             np.ndarray: Numeric Wigner 4j-symbol tensor (real, float64), same
@@ -487,12 +496,12 @@ class Wigner4j:
     def tensor_quimb(self, id : int, tags : dict = {}) -> qtn.Tensor:
         '''
         Return the Wigner 4j-symbol tensor as a quimb Tensor object.
-        The tensor has indices [k_id, m1_id, m2_id, m3_id, m4_id], i.e. the
-        names f"k_{id}", f"m1_{id}", ..., f"m4_{id}".
+        The tensor has indices `[k_id, m1_id, m2_id, m3_id, m4_id]`, i.e. the
+        names `f"k_{id}"`, `f"m1_{id}"`, ..., `f"m4_{id}"`.
 
         Args:
             id (int): Identifier for the tensor indices (any value formatted
-                into the index names; `SpinNetwork` passes str(node)).
+                into the index names; `SpinNetwork` passes `str(node)`).
             tags (dict): Optional tags for the tensor, passed to qtn.Tensor
                 (a str or an iterable of str also works). Default {}: no tags.
 
@@ -511,28 +520,28 @@ class Wigner4j:
         )
 
 def wigner_element(j : int | Integer | Rational, m : int | Integer | Rational, mp : int | Integer | Rational, a : Expr, b : Expr) -> Expr:
-    '''
-    Compute the Wigner D-matrix element D_{m}^{m'}(h) for given spin j, magnetic numbers m, m', and SU(2) group element h represented by parameters a, b.
-    h = [[a, -conjugate(b)], [b, conjugate(a)]], with |a|^2 + |b|^2 = 1.
+    r'''
+    Compute the Wigner D-matrix element $D^{j}_{m'm}(h)$ for given spin $j$, magnetic numbers $m$, $m'$, and $SU(2)$ group element $h$ represented by parameters $a$, $b$.
+    $h = \begin{pmatrix} a & -b^* \\ b & a^* \end{pmatrix}$, with $|a|^2 + |b|^2 = 1$.
 
     Args:
         j (int or Rational): Spin value (integer or half-integer).
-        m (int or Rational): Magnetic number m.
-        mp (int or Rational): Magnetic number m'.
-        a (Expr): Parameter a of SU(2) group element, use sympy Expr.
-        b (Expr): Parameter b of SU(2) group element, use sympy Expr.
+        m (int or Rational): Magnetic number $m$.
+        mp (int or Rational): Magnetic number $m'$.
+        a (Expr): Parameter $a$ of $SU(2)$ group element, use sympy Expr.
+        b (Expr): Parameter $b$ of $SU(2)$ group element, use sympy Expr.
 
     Returns:
-        Expr: Wigner D-matrix element D^j_{m',m}(h), a sympy expression
-            polynomial in a, b and their conjugates. For j = 1/2 the elements
-            (rows m', columns m, ascending) form [[conj(a), -conj(b)], [b, a]].
+        Expr: Wigner D-matrix element $D^j_{m'm}(h)$, a sympy expression
+            polynomial in $a$, $b$ and their conjugates. For $j = \tfrac12$ the elements
+            (rows $m'$, columns $m$, ascending) form $\begin{pmatrix} a^* & -b^* \\ b & a \end{pmatrix}$.
 
     Raises:
-        ValueError: If m or m' are not in range of spin j, or (from
-            spins_range) if j is not an integer or half-integer.
+        ValueError: If $m$ or $m'$ are not in range of spin $j$, or (from
+            spins_range) if $j$ is not an integer or half-integer.
 
     Caveats:
-        - |a|^2 + |b|^2 = 1 is not checked; non-unitary (a, b) give a
+        - $|a|^2 + |b|^2 = 1$ is not checked; non-unitary $(a, b)$ give a
           non-unitary "D-matrix" silently.
     '''
     if m not in spins_range(j):
@@ -573,22 +582,22 @@ def wigner_element(j : int | Integer | Rational, m : int | Integer | Rational, m
 
 class WignerMatrix:
     '''
-    Class representing the Wigner D-matrix D_{m}^{m'}(h) for given spin j and SU(2) group element h.
+    Class representing the Wigner D-matrix $D^{j}_{m'm}(h)$ for given spin $j$ and $SU(2)$ group element $h$.
     Constructor arguments are documented in `__init__`.
     '''
     def __init__(self, j : int | Integer | Rational, a : Expr, b : Expr) -> None:
-        '''
-        Initialize the WignerMatrix for given spin j and SU(2) group element h represented by parameters a, b (sympy Expr).
-        h = [[a, -conjugate(b)], [b, conjugate(a)]], with |a|^2 + |b|^2 = 1.
-        The 2x2 matrix h is stored as `self.h`; the D-matrix is built lazily.
+        r'''
+        Initialize the WignerMatrix for given spin $j$ and $SU(2)$ group element $h$ represented by parameters $a$, $b$ (sympy Expr).
+        $h = \begin{pmatrix} a & -b^* \\ b & a^* \end{pmatrix}$, with $|a|^2 + |b|^2 = 1$.
+        The $2\times 2$ matrix $h$ is stored as `self.h`; the D-matrix is built lazily.
 
         Args:
             j (int or Rational): Spin value (integer or half-integer).
-            a (Expr): Parameter a of SU(2) group element, use sympy Expr.
-            b (Expr): Parameter b of SU(2) group element, use sympy Expr
+            a (Expr): Parameter $a$ of $SU(2)$ group element, use sympy Expr.
+            b (Expr): Parameter $b$ of $SU(2)$ group element, use sympy Expr
 
         Caveats:
-            - Neither j nor |a|^2 + |b|^2 = 1 is validated here; an invalid j
+            - Neither $j$ nor $|a|^2 + |b|^2 = 1$ is validated here; an invalid $j$
               raises only when `matrix()` is called.
         '''
         self.j = j
@@ -598,22 +607,22 @@ class WignerMatrix:
         self._matrix = None
 
     def matrix(self) -> Matrix:
-        '''
-        Return the Wigner D-matrix as a sympy Matrix of shape (2j+1, 2j+1). If computed before, return cached version.
+        r'''
+        Return the Wigner D-matrix as a sympy Matrix of shape $(2j+1, 2j+1)$. If computed before, return cached version.
 
         Returns:
             Matrix: Wigner D-matrix (a mutable sympy Matrix), with entry
-                [row, col] = D^j_{m',m}(h) for m' = spins_range(j)[row] and
-                m = spins_range(j)[col] (ascending magnetic numbers); see
+                `[row, col]` = $D^j_{m'm}(h)$ for $m'$ = `spins_range(j)[row]` and
+                $m$ = `spins_range(j)[col]` (ascending magnetic numbers); see
                 wigner_element.
 
         Raises:
-            ValueError: (from wigner_element / spins_range) if j is not an
+            ValueError: (from wigner_element / spins_range) if $j$ is not an
                 integer or half-integer.
 
         Caveats:
-            - Rows/columns run over ascending m, so for j = 1/2 the matrix is
-              [[conj(a), -conj(b)], [b, a]], not h itself.
+            - Rows/columns run over ascending $m$, so for $j = \tfrac12$ the matrix is
+              $\begin{pmatrix} a^* & -b^* \\ b & a \end{pmatrix}$, not $h$ itself.
         '''
         if self._matrix is None:
             self._matrix = zeros(2*self.j+1, 2*self.j+1)
@@ -623,30 +632,30 @@ class WignerMatrix:
         return self._matrix
     
 class Holonomy:
-    '''
-    Class representing an SU(2) holonomy and its associated Wigner D-matrix tensor D_{mm'}(h).
+    r'''
+    Class representing an $SU(2)$ holonomy and its associated Wigner D-matrix tensor $D_{mm'}(h)$.
 
-    The link tensor is g D^j(h), with g the bilinear invariant form (see
-    `_g_tensor`); for h = 1 it is the (unnormalised) link singlet of spin j.
+    The link tensor is $g\,D^j(h)$, with $g$ the bilinear invariant form (see
+    `_g_tensor`); for $h = 1$ it is the (unnormalised) link singlet of spin $j$.
     Constructor arguments are documented in `__init__`.
 
     Caveats:
-        - For j = 1/2 this convention agrees with `network.holonomy_network`
-          (link matrix singlet @ h.T) only up to a global gauge transformation:
-          the same (a, b) does not give literally the same link matrix.
+        - For $j = \tfrac12$ this convention agrees with `network.holonomy_network`
+          (link matrix `singlet @ h.T`) only up to a global gauge transformation:
+          the same $(a, b)$ does not give literally the same link matrix.
     '''
     def __init__(self, j : int | Integer | Rational, a : Expr, b : Expr) -> None:
-        '''
-        Initialize the Holonomy for given spin j and SU(2) group element h represented by parameters a, b (sympy Expr).
-        h = [[a, -conjugate(b)], [b, conjugate(a)]], with |a|^2 + |b|^2 = 1.
+        r'''
+        Initialize the Holonomy for given spin $j$ and $SU(2)$ group element $h$ represented by parameters $a$, $b$ (sympy Expr).
+        $h = \begin{pmatrix} a & -b^* \\ b & a^* \end{pmatrix}$, with $|a|^2 + |b|^2 = 1$.
 
         Args:
             j (int or Rational): Spin value (integer or half-integer).
-            a (Expr): Parameter a of SU(2) group element, use sympy Expr.
-            b (Expr): Parameter b of SU(2) group element, use sympy Expr.
+            a (Expr): Parameter $a$ of $SU(2)$ group element, use sympy Expr.
+            b (Expr): Parameter $b$ of $SU(2)$ group element, use sympy Expr.
 
         Caveats:
-            - Nothing is validated here: neither j nor |a|^2 + |b|^2 = 1. j
+            - Nothing is validated here: neither $j$ nor $|a|^2 + |b|^2 = 1$. $j$
               should equal the spin of the link the holonomy is put on.
         '''
         self.j = j
@@ -656,14 +665,14 @@ class Holonomy:
         self.g = None
 
     def _g_tensor(self):
-        '''
-        Return the g tensor for given spin j as a sympy Matrix of shape (2j+1, 2j+1).
-        g = (-1)^{j+m} delta_{m,-m'}
+        r'''
+        Return the $g$ tensor for given spin $j$ as a sympy Matrix of shape $(2j+1, 2j+1)$.
+        $g = (-1)^{j+m}\,\delta_{m,-m'}$
 
         Returns:
-            Matrix: g tensor, entry [row, col] = g_{m', m} with m' = -m
-                (rows and columns in ascending m order); for j = 1/2 it is
-                [[0, -1], [1, 0]].
+            Matrix: g tensor, entry `[row, col]` = $g_{m'm}$ with $m' = -m$
+                (rows and columns in ascending $m$ order); for $j = \tfrac12$ it is
+                $\begin{pmatrix} 0 & -1 \\ 1 & 0 \end{pmatrix}$.
         '''
         tensor = zeros(2*self.j+1, 2*self.j+1)
         for i, m in enumerate(spins_range(self.j)):
@@ -671,16 +680,16 @@ class Holonomy:
         return tensor
     
     def tensor_symbolic(self) -> Matrix:
-        '''
-        Return the holonomy Wigner D-matrix tensor D_{mm'}(h) as a sympy Matrix of shape (2j+1, 2j+1).
-        If computed before, return cached version (the factors g and D are
+        r'''
+        Return the holonomy Wigner D-matrix tensor $D_{mm'}(h)$ as a sympy Matrix of shape $(2j+1, 2j+1)$.
+        If computed before, return cached version (the factors $g$ and $D$ are
         cached; their product is formed on each call).
 
         Returns:
-            Matrix: Holonomy Wigner D-matrix tensor, the product g * D^j(h)
-                (exact sympy entries, ascending m). In a `SpinNetwork` its first
+            Matrix: Holonomy Wigner D-matrix tensor, the product $g\,D^j(h)$
+                (exact sympy entries, ascending $m$). In a `SpinNetwork` its first
                 index is attached at the edge's first node u, the second at v.
-                Not normalised: for h = 1 and j = 1/2 it is [[0, -1], [1, 0]].
+                Not normalised: for $h = 1$ and $j = \tfrac12$ it is $\begin{pmatrix} 0 & -1 \\ 1 & 0 \end{pmatrix}$.
         '''
         if self.wigner_matrix is None:
             self.wigner_matrix = WignerMatrix(self.j, self.a, self.b).matrix()
@@ -690,13 +699,13 @@ class Holonomy:
 
     def tensor_quimb(self, id : int, tags : dict ={}):
         '''
-        Return the holonomy Wigner D-matrix tensor D_{mm'}(h) as a quimb Tensor object.
-        The tensor has indices [m_id, mp_id], i.e. the names f"m_{id}" and
-        f"mp_{id}".
+        Return the holonomy Wigner D-matrix tensor $D_{mm'}(h)$ as a quimb Tensor object.
+        The tensor has indices `[m_id, mp_id]`, i.e. the names `f"m_{id}"` and
+        `f"mp_{id}"`.
 
         Args:
             id (int): Identifier for the tensor indices (any value formatted
-                into the index names; `SpinNetwork` passes str(edge index)).
+                into the index names; `SpinNetwork` passes `str(edge index)`).
             tags (dict): Optional tags for the tensor, passed to qtn.Tensor
                 (a str or an iterable of str also works). Default {}: no tags.
 
@@ -707,7 +716,7 @@ class Holonomy:
                 holonomies keep a real network).
 
         Caveats:
-            - a and b must evaluate to numbers: free symbols make the
+            - $a$ and $b$ must evaluate to numbers: free symbols make the
               conversion to complex128 fail.
         '''
         if self.wigner_matrix is None:
@@ -724,12 +733,12 @@ class Holonomy:
         )
     
 class SpinNetwork:
-    '''
+    r'''
     Class representing a spin network and its associated tensor network state.
 
     Arbitrary spins and holonomies on a closed 4-valent graph; each node
     carries the Wigner 4j intertwiner of its slot spins, each link the
-    holonomy tensor g D^j(h). Constructor arguments are documented in
+    holonomy tensor $g\,D^j(h)$. Constructor arguments are documented in
     `__init__`.
 
     Caveats:
@@ -741,7 +750,7 @@ class SpinNetwork:
           input has parallel links or self-loops.
     '''
     def __init__(self, connectivty : list[tuple[int, int]], spins : list[int | Integer | Rational], holonomies : list[Holonomy]) -> None:
-        '''
+        r'''
         Initialize the SpinNetwork with given connectivity, spins, and holonomies.
 
         `spins[i]` and `holonomies[i]` belong to the i-th edge `connectivty[i]`,
@@ -761,7 +770,7 @@ class SpinNetwork:
                 int / sympy Integer / Rational, or a holonomy is not a Holonomy.
 
         Caveats:
-            - Nodes must be labelled 0..N-1 and be 4-valent (a self-loop counts
+            - Nodes must be labelled $0,\dots,N-1$ and be 4-valent (a self-loop counts
               twice); this is not checked here, violations fail later.
             - Each holonomy's j must equal its edge's spin; not checked.
             - Half-integer spins must be sympy Rationals (`S(1)/2`); floats raise.
@@ -796,7 +805,7 @@ class SpinNetwork:
 
         Returns:
             list[tuple[int, int]]: one (leg at u, leg at v) pair per input edge
-                (u, v), with leg index = 4*node + slot.
+                (u, v), with `leg index = 4*node + slot`.
         '''
         return edges_to_pairs(self.connectivty, N=self.G.number_of_nodes())
 
@@ -854,7 +863,7 @@ class SpinNetwork:
             qtn.TensorNetwork: Tensor network representation of the spin network state:
                 one Wigner 4j tensor per node (spins in slot order) and one
                 holonomy tensor per link, joined by shared bond indices. The open
-                indices are k_0 .. k_{N-1}, of dimension num_k of each node.
+                indices are `k_0` ... `k_{N-1}`, of dimension `num_k` of each node.
                 Unnormalised; real unless some holonomy tensor is complex.
 
         Caveats:
@@ -877,16 +886,16 @@ class SpinNetwork:
         return self._tensor_network
     
     def tensor_network_contracted_symbolic(self):
-        """
+        r"""
         Contract the tensor network to obtain the spin network state as a symbolic
         sympy Array (contracted as a numpy object-ndarray, see contract_network).
         The result has one k-index per node (in node order
-        0 … N-1), where each k-index runs over the allowed intermediate spins of
+        $0,\dots,N-1$), where each k-index runs over the allowed intermediate spins of
         that node. If computed before, return the cached version.
 
         Returns:
             sympy Array of shape (num_k_0, num_k_1, ..., num_k_{N-1}): exact
-                amplitudes, divided by the norm sqrt(sum |R_i|^2).
+                amplitudes, divided by the norm $\sqrt{\sum_i |R_i|^2}$.
 
         Raises:
             ValueError: (from contract_network) if a holonomy's dimension does
@@ -938,7 +947,7 @@ class SpinNetwork:
 
         Returns:
             qtn.Tensor: Spin network state as a quimb Tensor object, with open
-                indices k_0 .. k_{N-1}; float64 or complex128 (complex if some
+                indices `k_0` ... `k_{N-1}`; float64 or complex128 (complex if some
                 holonomy tensor is). Unit norm if `normalize`, else the raw
                 contraction of `tensor_network()`.
         '''
@@ -962,7 +971,7 @@ class SpinNetwork:
 
         Returns:
             np.ndarray: Spin network state as a dense numpy array: 1-D, length
-                num_k_0 * ... * num_k_{N-1}, the k-indices fused with node 0 most
+                `num_k_0 * ... * num_k_{N-1}`, the k-indices fused with node 0 most
                 significant; float64 or complex128. Unit norm if `normalize`,
                 else the raw contraction.
         '''

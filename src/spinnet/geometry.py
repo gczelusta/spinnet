@@ -1,40 +1,44 @@
-"""
+r"""
 Geometry of the quantum tetrahedra: dihedral angles, volume and their
 correlations between nodes.
 
-A 4-valent node whose links carry spin j is a quantum tetrahedron: the four
-face normals are the SU(2) generators J_1..J_4 of its legs (face areas
-proportional to sqrt(j(j+1))), closed by J_1 + J_2 + J_3 + J_4 = 0 on the
-intertwiner space. Geometric operators are SU(2)-invariant functions of the
-J_a, so they act on the intertwiner (the node's qubit for j = 1/2):
+A 4-valent node whose links carry spin $j$ is a quantum tetrahedron: the four
+face normals are the SU(2) generators $\vec J_1,\dots,\vec J_4$ of its legs
+(face areas proportional to $\sqrt{j(j+1)}$), closed by
+$\vec J_1+\vec J_2+\vec J_3+\vec J_4=0$ on the intertwiner space. Geometric
+operators are SU(2)-invariant functions of the $\vec J_a$, so they act on the
+intertwiner (the node's qubit for $j=\tfrac12$):
 
-- dihedral angle between faces a and b (interior angle):
-      cos(theta_ab) = - J_a . J_b / (j (j + 1)).
-  The regular tetrahedron has cos(theta) = 1/3; on the maximally mixed
-  intertwiner state the mean is 1/3 for every pair. By closure,
-  J_a . J_b = J_c . J_d for complementary pairs: three independent operators,
-  summing to a multiple of the identity -- their traceless parts span the
-  SHAPE plane (for j = 1/2 a plane of qubit observables).
-- oriented volume Q = J_a . (J_b x J_c) (sign = orientation, "chirality"),
-  volume V = (sqrt(2)/3) sqrt(|Q|), in units of (8 pi gamma l_P^2)^(3/2).
-  For j = 1/2, |Q| is a multiple of the identity (Q has eigenvalues +-q), so
-  V is sharp and its correlations vanish identically: the nontrivial
-  "volume" correlation of j = 1/2 nodes is that of Q.
+- dihedral angle between faces $a$ and $b$ (interior angle),
+  $\cos\theta_{ab} = -\vec J_a\cdot\vec J_b/(j(j+1))$.
+  The regular tetrahedron has $\cos\theta=\tfrac13$; on the maximally mixed
+  intertwiner state the mean is $\tfrac13$ for every pair. By closure,
+  $\vec J_a\cdot\vec J_b=\vec J_c\cdot\vec J_d$ for complementary pairs: three
+  independent operators, summing to a multiple of the identity -- their
+  traceless parts span the SHAPE plane (for $j=\tfrac12$ a plane of qubit
+  observables).
+- oriented volume $Q=\vec J_a\cdot(\vec J_b\times\vec J_c)$ (sign = orientation,
+  "chirality"), volume $V=\tfrac{\sqrt2}{3}\sqrt{|Q|}$, in units of
+  $(8\pi\gamma\ell_P^2)^{3/2}$.
+  For $j=\tfrac12$, $|Q|$ is a multiple of the identity ($Q$ has eigenvalues
+  $\pm q$), so $V$ is sharp and its correlations vanish identically: the
+  nontrivial "volume" correlation of $j=\tfrac12$ nodes is that of $Q$.
 
 Leg slots. Operators are defined per leg slot of a node (0..3). For the flat
 state of `network.flat_network` slots are assigned by `network.edges_to_pairs`
 in edge-list order; `link_slots(G)` returns that assignment so that a dihedral
-angle can be asked for "between links e and f at node v".
+angle can be asked for "between links $e$ and $f$ at node $v$".
 
 Invariants. Relabelling the legs of a node acts on its qubit by the 2-dim
-irrep of S_3: an orthogonal map of the shape plane and a sign on the Q axis.
+irrep of $S_3$: an orthogonal map of the shape plane and a sign on the $Q$ axis.
 Hence, for the connected correlation matrix of two nodes in the frame
-(E_0, E_1: shape plane, E_2: Q axis; `geometric_frame`), the singular values of
-the shape-shape block, |T_22| (orientation correlation) and the norm of the
-mixed blocks do not depend on the edge order and are constant on Aut(G) pair
-orbits; `geometric_structure` returns these and allows `symmetric=True`.
-Slot-specific quantities (a given dihedral angle, the signed Q correlation)
-depend on the slot assignment and are computed on the plain path only.
+($E_0, E_1$: shape plane, $E_2$: $Q$ axis; `geometric_frame`), the singular
+values of the shape-shape block, $|T_{22}|$ (orientation correlation) and the
+norm of the mixed blocks do not depend on the edge order and are constant on
+$\mathrm{Aut}(G)$ pair orbits; `geometric_structure` returns these and allows
+`symmetric=True`. Slot-specific quantities (a given dihedral angle, the signed
+$Q$ correlation) depend on the slot assignment and are computed on the plain
+path only.
 """
 
 import itertools
@@ -56,16 +60,17 @@ _QUANTITIES = ("shape", "volume", "all")
 # operators
 # --------------------------------------------------------------------------
 def spin_matrices(two_j: int = 1) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    '''
-    Spin-j generators (Jx, Jy, Jz), dimension 2j+1, basis m = j, j-1, ..., -j.
+    r'''
+    Spin-$j$ generators $(J_x, J_y, J_z)$, dimension $2j+1$, basis
+    $m=j, j-1, \dots, -j$.
 
     Args:
-        two_j (int): twice the spin, two_j >= 1 (default 1, j = 1/2).
+        two_j (int): twice the spin, `two_j >= 1` (default 1, $j=\tfrac12$).
 
     Returns:
-        tuple[np.ndarray, np.ndarray, np.ndarray]: (Jx, Jy, Jz), each of shape
-            (2j+1, 2j+1) in the basis m = j, ..., -j (Condon-Shortley phases,
-            Jx real, Jy complex, Jz diagonal).
+        tuple[np.ndarray, np.ndarray, np.ndarray]: `(Jx, Jy, Jz)`, each of shape
+            `(2j+1, 2j+1)` in the basis $m=j,\dots,-j$ (Condon-Shortley phases,
+            $J_x$ real, $J_y$ complex, $J_z$ diagonal).
     '''
     j = two_j / 2
     m = j - np.arange(two_j + 1)
@@ -79,16 +84,16 @@ def spin_matrices(two_j: int = 1) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def _leg_op(slot: int, op: np.ndarray, d: int) -> np.ndarray:
-    '''
+    r'''
     Embed a single-leg operator into the space of the four legs of a node.
 
     Args:
         slot (int): leg slot (0..3) the operator acts on.
-        op (np.ndarray): d x d operator on that leg.
-        d (int): leg dimension, 2j + 1.
+        op (np.ndarray): $d\times d$ operator on that leg.
+        d (int): leg dimension, $2j+1$.
 
     Returns:
-        np.ndarray: d^4 x d^4 matrix, identity on the other legs (Kronecker
+        np.ndarray: $d^4\times d^4$ matrix, identity on the other legs (Kronecker
             product with slot 0 as the most significant factor).
     '''
     mats = [np.eye(d)] * 4
@@ -100,16 +105,16 @@ def _leg_op(slot: int, op: np.ndarray, d: int) -> np.ndarray:
 
 
 def _intertwiner(iota, two_j):
-    '''
+    r'''
     Intertwiner tensor as a matrix from the four legs to the intertwiner space.
 
     Args:
-        iota (np.ndarray or None): intertwiner tensor, shape (n_k, d, d, d, d);
-            None for tensors.get_iota() (j = 1/2).
-        two_j (int): twice the spin of the four legs (d = two_j + 1).
+        iota (np.ndarray or None): intertwiner tensor, shape `(n_k, d, d, d, d)`;
+            None for `tensors.get_iota()` ($j=\tfrac12$).
+        two_j (int): twice the spin of the four legs (`d = two_j + 1`).
 
     Returns:
-        tuple[np.ndarray, int]: (matrix of shape (n_k, d**4), d).
+        tuple[np.ndarray, int]: (matrix of shape `(n_k, d**4)`, `d`).
 
     Raises:
         ValueError: if the leg dimensions of `iota` do not match `two_j`.
@@ -123,19 +128,20 @@ def _intertwiner(iota, two_j):
 
 
 def _project(op: np.ndarray, iota, two_j) -> np.ndarray:
-    '''
+    r'''
     Restrict an operator on the four legs to the intertwiner space.
 
     Args:
-        op (np.ndarray): d^4 x d^4 operator on the four legs.
-        iota (np.ndarray or None): intertwiner tensor (see _intertwiner).
+        op (np.ndarray): $d^4\times d^4$ operator on the four legs.
+        iota (np.ndarray or None): intertwiner tensor (see `_intertwiner`).
         two_j (int): twice the spin of the four legs.
 
     Returns:
-        np.ndarray: n_k x n_k matrix <k|op|k'> in the intertwiner basis.
+        np.ndarray: $n_k\times n_k$ matrix $\langle k|\,\mathrm{op}\,|k'\rangle$
+            in the intertwiner basis.
 
     Caveats:
-        - It is the restriction only if the k-components of `iota` are
+        - It is the restriction only if the $k$-components of `iota` are
           orthonormal.
     '''
     m, _ = _intertwiner(iota, two_j)
@@ -161,15 +167,15 @@ def _check_slots(*slots):
 
 @lru_cache(maxsize=None)
 def _dot_default(a: int, b: int) -> np.ndarray:
-    '''
-    Cached J_a . J_b for j = 1/2 and the bundled intertwiner.
+    r'''
+    Cached $\vec J_a\cdot\vec J_b$ for $j=\tfrac12$ and the bundled intertwiner.
 
     Args:
         a (int): leg slot (0..3).
         b (int): another leg slot.
 
     Returns:
-        np.ndarray: 2x2 operator on the node qubit (see dot_operator).
+        np.ndarray: $2\times2$ operator on the node qubit (see `dot_operator`).
 
     Caveats:
         - Returns the cached array itself: do not modify it in place.
@@ -178,30 +184,31 @@ def _dot_default(a: int, b: int) -> np.ndarray:
 
 
 def dot_operator(a: int, b: int, iota: np.ndarray = None, two_j: int = 1) -> np.ndarray:
-    '''
-    J_a . J_b on the intertwiner space (Hermitian, dimension = number of
-    intertwiners; 2x2 for j = 1/2).
+    r'''
+    $\vec J_a\cdot\vec J_b$ on the intertwiner space (Hermitian, dimension =
+    number of intertwiners; $2\times2$ for $j=\tfrac12$).
 
     Args:
         a (int): leg slot (0..3).
         b (int): another leg slot.
-        iota (np.ndarray): intertwiner tensor, shape (n_k, d, d, d, d) with
-            orthonormal k-components (default: tensors.get_iota(), j = 1/2;
-            for other spins e.g. engine.Wigner4j(j, j, j, j).tensor_numeric()).
-        two_j (int): twice the spin of the four legs (d = two_j + 1);
-            default 1 (j = 1/2).
+        iota (np.ndarray): intertwiner tensor, shape `(n_k, d, d, d, d)` with
+            orthonormal $k$-components (default: `tensors.get_iota()`,
+            $j=\tfrac12$; for other spins e.g.
+            `engine.Wigner4j(j, j, j, j).tensor_numeric()`).
+        two_j (int): twice the spin of the four legs (`d = two_j + 1`);
+            default 1 ($j=\tfrac12$).
 
     Returns:
-        np.ndarray: n_k x n_k Hermitian matrix in the intertwiner basis of
-            `iota` (2x2 on the node qubit for j = 1/2).
+        np.ndarray: $n_k\times n_k$ Hermitian matrix in the intertwiner basis of
+            `iota` ($2\times2$ on the node qubit for $j=\tfrac12$).
 
     Raises:
-        ValueError: if a slot is outside 0..3, a == b, or the leg dimensions
+        ValueError: if a slot is outside 0..3, `a == b`, or the leg dimensions
             of `iota` do not match `two_j`.
 
     Caveats:
-        - Slot-specific: which link sits in slot a depends on the edge order
-          (network.edges_to_pairs); use link_slots to map links to slots.
+        - Slot-specific: which link sits in slot `a` depends on the edge order
+          (`network.edges_to_pairs`); use `link_slots` to map links to slots.
     '''
     _check_slots(a, b)
     _, d = _intertwiner(iota, two_j)
@@ -210,30 +217,30 @@ def dot_operator(a: int, b: int, iota: np.ndarray = None, two_j: int = 1) -> np.
 
 
 def cos_dihedral_operator(a: int, b: int, iota: np.ndarray = None, two_j: int = 1) -> np.ndarray:
-    '''
-    Cosine of the (interior) dihedral angle between faces a and b,
-    cos(theta_ab) = -J_a . J_b / (j (j + 1)); 1/3 for a regular tetrahedron.
-    For j = 1/2 its eigenvalues are 1 and -1/3, with mean 1/3 on the
-    maximally mixed intertwiner state.
+    r'''
+    Cosine of the (interior) dihedral angle between faces $a$ and $b$,
+    $\cos\theta_{ab}=-\,\vec J_a\cdot\vec J_b/(j(j+1))$; $\tfrac13$ for a
+    regular tetrahedron. For $j=\tfrac12$ its eigenvalues are $1$ and
+    $-\tfrac13$, with mean $\tfrac13$ on the maximally mixed intertwiner state.
 
     Args:
         a (int): leg slot (0..3).
         b (int): another leg slot.
-        iota (np.ndarray): intertwiner tensor (see dot_operator); default
-            tensors.get_iota() (j = 1/2).
+        iota (np.ndarray): intertwiner tensor (see `dot_operator`); default
+            `tensors.get_iota()` ($j=\tfrac12$).
         two_j (int): twice the spin of the four legs (default 1).
 
     Returns:
-        np.ndarray: n_k x n_k Hermitian matrix in the intertwiner basis
-            (2x2 for j = 1/2).
+        np.ndarray: $n_k\times n_k$ Hermitian matrix in the intertwiner basis
+            ($2\times2$ for $j=\tfrac12$).
 
     Raises:
-        ValueError: if a slot is outside 0..3, a == b, or the leg dimensions
+        ValueError: if a slot is outside 0..3, `a == b`, or the leg dimensions
             of `iota` do not match `two_j`.
 
     Caveats:
-        - Slot-specific: the link in slot a depends on the edge order; use
-          link_slots to address a dihedral angle by its two links.
+        - Slot-specific: the link in slot `a` depends on the edge order; use
+          `link_slots` to address a dihedral angle by its two links.
     '''
     j = two_j / 2
     op = _dot_default(*sorted((a, b))) if iota is None and two_j == 1 \
@@ -243,23 +250,23 @@ def cos_dihedral_operator(a: int, b: int, iota: np.ndarray = None, two_j: int = 
 
 def oriented_volume_operator(slots: tuple[int, int, int] = (0, 1, 2), iota: np.ndarray = None,
                              two_j: int = 1) -> np.ndarray:
-    '''
-    Oriented volume Q = J_a . (J_b x J_c) for slots (a, b, c) (Hermitian,
-    traceless; eigenvalues +-sqrt(3)/4 for j = 1/2). Any three slots give +-Q:
-    permuting (a, b, c) multiplies Q by the sign of the permutation, and by
-    closure replacing a slot by the fourth one only changes the sign
-    (e.g. Q(1, 2, 3) = -Q(0, 1, 2)).
+    r'''
+    Oriented volume $Q=\vec J_a\cdot(\vec J_b\times\vec J_c)$ for slots
+    $(a, b, c)$ (Hermitian, traceless; eigenvalues $\pm\sqrt3/4$ for
+    $j=\tfrac12$). Any three slots give $\pm Q$: permuting $(a, b, c)$
+    multiplies $Q$ by the sign of the permutation, and by closure replacing a
+    slot by the fourth one only changes the sign (e.g. $Q(1,2,3)=-Q(0,1,2)$).
 
     Args:
-        slots (tuple[int, int, int]): three distinct leg slots (a, b, c)
-            (default (0, 1, 2)).
-        iota (np.ndarray): intertwiner tensor (see dot_operator); default
-            tensors.get_iota() (j = 1/2).
+        slots (tuple[int, int, int]): three distinct leg slots $(a, b, c)$
+            (default `(0, 1, 2)`).
+        iota (np.ndarray): intertwiner tensor (see `dot_operator`); default
+            `tensors.get_iota()` ($j=\tfrac12$).
         two_j (int): twice the spin of the four legs (default 1).
 
     Returns:
-        np.ndarray: n_k x n_k Hermitian, traceless matrix in the intertwiner
-            basis (2x2 for j = 1/2).
+        np.ndarray: $n_k\times n_k$ Hermitian, traceless matrix in the
+            intertwiner basis ($2\times2$ for $j=\tfrac12$).
 
     Raises:
         ValueError: if a slot is outside 0..3, the slots are not distinct, or
@@ -267,9 +274,9 @@ def oriented_volume_operator(slots: tuple[int, int, int] = (0, 1, 2), iota: np.n
 
     Caveats:
         - The sign depends on the slot order and on the edge order that
-          assigns links to slots; only |Q| and Q^2 are slot-independent.
-        - For j = 1/2, Q^2 = 3/16 times the identity: only the sign of Q
-          (the orientation) fluctuates.
+          assigns links to slots; only $|Q|$ and $Q^2$ are slot-independent.
+        - For $j=\tfrac12$, $Q^2=\tfrac{3}{16}$ times the identity: only the
+          sign of $Q$ (the orientation) fluctuates.
     '''
     a, b, c = slots
     _check_slots(a, b, c)
@@ -283,26 +290,27 @@ def oriented_volume_operator(slots: tuple[int, int, int] = (0, 1, 2), iota: np.n
 
 
 def volume_operator(iota: np.ndarray = None, two_j: int = 1) -> np.ndarray:
-    '''
-    Volume V = (sqrt(2)/3) sqrt(|Q|) of the quantum tetrahedron (units of
-    (8 pi gamma l_P^2)^(3/2)). For j = 1/2 it is a multiple of the identity.
-    Built from Q(0, 1, 2); |Q| is the same for any three slots.
+    r'''
+    Volume $V=\tfrac{\sqrt2}{3}\sqrt{|Q|}$ of the quantum tetrahedron (units of
+    $(8\pi\gamma\ell_P^2)^{3/2}$). For $j=\tfrac12$ it is a multiple of the
+    identity. Built from $Q(0,1,2)$; $|Q|$ is the same for any three slots.
 
     Args:
-        iota (np.ndarray): intertwiner tensor (see dot_operator); default
-            tensors.get_iota() (j = 1/2).
+        iota (np.ndarray): intertwiner tensor (see `dot_operator`); default
+            `tensors.get_iota()` ($j=\tfrac12$).
         two_j (int): twice the spin of the four legs (default 1).
 
     Returns:
-        np.ndarray: n_k x n_k Hermitian, positive semidefinite matrix in the
-            intertwiner basis (2x2 for j = 1/2).
+        np.ndarray: $n_k\times n_k$ Hermitian, positive semidefinite matrix in
+            the intertwiner basis ($2\times2$ for $j=\tfrac12$).
 
     Raises:
         ValueError: if the leg dimensions of `iota` do not match `two_j`.
 
     Caveats:
-        - For j = 1/2, V is sharp (|Q| is proportional to the identity), so
-          every volume correlation is identically zero; correlate Q instead.
+        - For $j=\tfrac12$, $V$ is sharp ($|Q|$ is proportional to the
+          identity), so every volume correlation is identically zero;
+          correlate $Q$ instead.
     '''
     w, U = np.linalg.eigh(oriented_volume_operator((0, 1, 2), iota, two_j))
     return (U * (np.sqrt(2) / 3 * np.sqrt(np.abs(w)))) @ U.conj().T
@@ -310,11 +318,11 @@ def volume_operator(iota: np.ndarray = None, two_j: int = 1) -> np.ndarray:
 
 @lru_cache(maxsize=1)
 def _frame_default():
-    '''
-    Cached geometric_frame for j = 1/2 and the bundled intertwiner.
+    r'''
+    Cached `geometric_frame` for $j=\tfrac12$ and the bundled intertwiner.
 
     Returns:
-        np.ndarray: shape (3, 2, 2), the frame E[0], E[1], E[2].
+        np.ndarray: shape `(3, 2, 2)`, the frame $E_0, E_1, E_2$.
 
     Caveats:
         - Returns the cached array itself: do not modify it in place.
@@ -323,21 +331,22 @@ def _frame_default():
 
 
 def _frame(iota, two_j):
-    '''
-    Build the geometric frame: E[0] from the traceless part of J_0 . J_1,
-    E[2] from Q(0, 1, 2), E[1] = -i [E[2], E[0]] / 2, each normalised to
-    Tr(E_i^2)/2 = 1.
+    r'''
+    Build the geometric frame: $E_0$ from the traceless part of
+    $\vec J_0\cdot\vec J_1$, $E_2$ from $Q(0,1,2)$, $E_1=-\tfrac{i}{2}[E_2,E_0]$,
+    each normalised to $\operatorname{Tr}(E_i^2)/2=1$.
 
     Args:
-        iota (np.ndarray or None): intertwiner tensor (see dot_operator).
+        iota (np.ndarray or None): intertwiner tensor (see `dot_operator`).
         two_j (int): twice the spin of the four legs.
 
     Returns:
-        np.ndarray: shape (3, 2, 2), the frame E[0], E[1], E[2].
+        np.ndarray: shape `(3, 2, 2)`, the frame $E_0, E_1, E_2$.
 
     Raises:
-        ValueError: if the intertwiner space is not 2-dimensional (j != 1/2),
-            or the leg dimensions of `iota` do not match `two_j`.
+        ValueError: if the intertwiner space is not 2-dimensional
+            ($j\ne\tfrac12$), or the leg dimensions of `iota` do not match
+            `two_j`.
     '''
     o = dot_operator(0, 1, iota, two_j)
     if o.shape != (2, 2):
@@ -351,31 +360,33 @@ def _frame(iota, two_j):
 
 
 def geometric_frame(iota: np.ndarray = None, two_j: int = 1) -> np.ndarray:
-    '''
-    Orthonormal frame of traceless qubit observables, E[0], E[1], E[2] with
-    E_i^2 = 1 and Tr(E_i E_j)/2 = delta_ij: E[0], E[1] span the shape
-    (dihedral-angle) plane, E[2] is the oriented-volume axis. j = 1/2 only.
-    E[0] is the normalised traceless part of J_0 . J_1, E[2] is Q(0, 1, 2)
-    normalised, E[1] = -i [E[2], E[0]] / 2.
+    r'''
+    Orthonormal frame of traceless qubit observables, $E_0, E_1, E_2$ with
+    $E_i^2=1$ and $\operatorname{Tr}(E_iE_j)/2=\delta_{ij}$: $E_0, E_1$ span the
+    shape (dihedral-angle) plane, $E_2$ is the oriented-volume axis.
+    $j=\tfrac12$ only. $E_0$ is the normalised traceless part of
+    $\vec J_0\cdot\vec J_1$, $E_2$ is $Q(0,1,2)$ normalised,
+    $E_1=-\tfrac{i}{2}[E_2,E_0]$.
 
     Args:
-        iota (np.ndarray): intertwiner tensor (see dot_operator); default
-            tensors.get_iota().
+        iota (np.ndarray): intertwiner tensor (see `dot_operator`); default
+            `tensors.get_iota()`.
         two_j (int): twice the spin of the four legs (default 1).
 
     Returns:
-        np.ndarray: shape (3, 2, 2), the Hermitian operators E[0], E[1], E[2]
+        np.ndarray: shape `(3, 2, 2)`, the Hermitian operators $E_0, E_1, E_2$
             on the node qubit.
 
     Raises:
         ValueError: if the intertwiner space is not 2-dimensional (any
-            j != 1/2), or the leg dimensions of `iota` do not match `two_j`.
+            $j\ne\tfrac12$), or the leg dimensions of `iota` do not match
+            `two_j`.
 
     Caveats:
-        - j = 1/2 only: for j >= 1 the intertwiner space is not a qubit.
+        - $j=\tfrac12$ only: for $j\ge1$ the intertwiner space is not a qubit.
         - The frame refers to slots 0, 1, 2: relabelling the legs rotates or
-          reflects E[0], E[1] and flips the sign of E[2]; only the invariants
-          of geometric_correlations_from_rho are independent of this.
+          reflects $E_0, E_1$ and flips the sign of $E_2$; only the invariants
+          of `geometric_correlations_from_rho` are independent of this.
         - With the defaults the cached array itself is returned: do not modify
           it in place.
     '''
@@ -391,21 +402,21 @@ def link_slots(G: nx.Graph, pairs: list[tuple[int, int]] = None) -> dict[int, li
 
     Args:
         G (nx.Graph or nx.MultiGraph): the graph of the network.
-        pairs (list[tuple[int, int]]): leg-index pairs (4*node + slot) of the
-            links in G.edges() order, if the network was wired differently
-            (e.g. spec["pairs"] of circuits.build_circuit). Default: the
-            wiring of network.flat_network, i.e. network.edges_to_pairs.
+        pairs (list[tuple[int, int]]): leg-index pairs (`4*node + slot`) of the
+            links in `G.edges()` order, if the network was wired differently
+            (e.g. `spec["pairs"]` of `circuits.build_circuit`). Default: the
+            wiring of `network.flat_network`, i.e. `network.edges_to_pairs`.
 
     Returns:
-        dict[int, list]: node -> list of 4 entries, slot s -> the link at
-            that slot, as yielded by G.edges() ((u, v), or (u, v, key) for a
-            MultiGraph). A self-loop appears in two slots.
+        dict[int, list]: node -> list of 4 entries, slot `s` -> the link at
+            that slot, as yielded by `G.edges()` (`(u, v)`, or `(u, v, key)`
+            for a MultiGraph). A self-loop appears in two slots.
 
     Caveats:
-        - Pass `pairs` for a network not wired by network.edges_to_pairs
-          (e.g. spec["pairs"] of circuits.build_circuit); the default
+        - Pass `pairs` for a network not wired by `network.edges_to_pairs`
+          (e.g. `spec["pairs"]` of `circuits.build_circuit`); the default
           assignment would silently give the wrong slots there.
-        - Nodes must be labelled 0..N-1, and `pairs` must be in G.edges()
+        - Nodes must be labelled 0..N-1, and `pairs` must be in `G.edges()`
           order (they are zipped with the links).
     '''
     from .network import edges_to_pairs
@@ -422,21 +433,21 @@ def link_slots(G: nx.Graph, pairs: list[tuple[int, int]] = None) -> dict[int, li
 
 def _slot_of(slots_v: list, v: int, link) -> list[int]:
     '''
-    Slots of node v occupied by a link.
+    Slots of node `v` occupied by a link.
 
     Args:
-        slots_v (list): link_slots(G)[v], the link at each slot of v.
+        slots_v (list): `link_slots(G)[v]`, the link at each slot of `v`.
         v (int): the node (for the error message).
-        link (tuple): (u, w) in either orientation, matching every parallel
-            link between u and w; or (u, w, key) exactly as yielded by
-            G.edges(keys=True).
+        link (tuple): `(u, w)` in either orientation, matching every parallel
+            link between `u` and `w`; or `(u, w, key)` exactly as yielded by
+            `G.edges(keys=True)`.
 
     Returns:
         list[int]: the matching slots in increasing order (several for a
-            self-loop or for a bare (u, w) on parallel links).
+            self-loop or for a bare `(u, w)` on parallel links).
 
     Raises:
-        ValueError: if the link is not at node v.
+        ValueError: if the link is not at node `v`.
     '''
     found = [s for s, e in enumerate(slots_v) if e is not None and
              (tuple(e) == tuple(link) or (len(link) == 2 and tuple(e[:2]) in (tuple(link), tuple(link)[::-1])))]
@@ -449,25 +460,28 @@ def _slot_of(slots_v: list, v: int, link) -> list[int]:
 # from density matrices
 # --------------------------------------------------------------------------
 def node_geometry(rho_v: np.ndarray) -> dict:
-    '''
-    Mean geometry of one j = 1/2 tetrahedron from its 2x2 reduced density
-    matrix (normalised here): <cos theta_ab> for the six slot pairs, <Q>, its
-    spread Delta Q, <V>, and the length of the shape Bloch vector (0: the
+    r'''
+    Mean geometry of one $j=\tfrac12$ tetrahedron from its $2\times2$ reduced
+    density matrix (normalised here): $\langle\cos\theta_{ab}\rangle$ for the
+    six slot pairs, $\langle Q\rangle$, its spread $\Delta Q$,
+    $\langle V\rangle$, and the length of the shape Bloch vector (0: the
     dihedral angles are those of the regular tetrahedron on average).
 
     Args:
-        rho_v (np.ndarray): 2x2 density matrix of the node qubit, in the basis
-            of tensors.get_iota() (any positive trace; normalised here).
+        rho_v (np.ndarray): $2\times2$ density matrix of the node qubit, in the
+            basis of `tensors.get_iota()` (any positive trace; normalised here).
 
     Returns:
-        dict: "cos_dihedral" -> {(a, b): <cos theta_ab>} for slot pairs a < b,
-            "Q" -> <Q(0, 1, 2)>, "Q_spread" -> Delta Q, "V" -> <V>,
-            "shape_bloch" -> length of the (E[0], E[1]) Bloch component, all floats.
+        dict: `"cos_dihedral"` -> {`(a, b)`: $\langle\cos\theta_{ab}\rangle$}
+            for slot pairs $a<b$, `"Q"` -> $\langle Q(0,1,2)\rangle$,
+            `"Q_spread"` -> $\Delta Q$, `"V"` -> $\langle V\rangle$,
+            `"shape_bloch"` -> length of the $(E_0, E_1)$ Bloch component,
+            all floats.
 
     Caveats:
-        - j = 1/2 only (default operators).
-        - "cos_dihedral" and the sign of "Q" refer to leg slots, hence depend
-          on the edge order; "V" is the same constant for every state.
+        - $j=\tfrac12$ only (default operators).
+        - `"cos_dihedral"` and the sign of `"Q"` refer to leg slots, hence
+          depend on the edge order; `"V"` is the same constant for every state.
     '''
     rho_v = np.asarray(rho_v) / np.trace(rho_v).real
     ev = lambda op: float(np.real(np.trace(rho_v @ op)))
@@ -481,24 +495,25 @@ def node_geometry(rho_v: np.ndarray) -> dict:
 
 
 def correlation_matrix(rho_ab: np.ndarray, ops_a: list, ops_b: list) -> np.ndarray:
-    '''
-    Connected correlations T_ij = <A_i (x) B_j> - <A_i><B_j> of two nodes;
-    rho_ab is ordered with node a first (normalised here).
+    r'''
+    Connected correlations
+    $T_{ij}=\langle A_i\otimes B_j\rangle-\langle A_i\rangle\langle B_j\rangle$
+    of two nodes; `rho_ab` is ordered with node $a$ first (normalised here).
 
     Args:
-        rho_ab (np.ndarray): (da*db) x (da*db) density matrix of nodes a and b,
-            node a first (any positive trace).
-        ops_a (list[np.ndarray]): Hermitian da x da operators on node a.
-        ops_b (list[np.ndarray]): Hermitian db x db operators on node b.
+        rho_ab (np.ndarray): $(d_ad_b)\times(d_ad_b)$ density matrix of nodes
+            $a$ and $b$, node $a$ first (any positive trace).
+        ops_a (list[np.ndarray]): Hermitian $d_a\times d_a$ operators on node $a$.
+        ops_b (list[np.ndarray]): Hermitian $d_b\times d_b$ operators on node $b$.
 
     Returns:
-        np.ndarray: real matrix of shape (len(ops_a), len(ops_b)).
+        np.ndarray: real matrix of shape `(len(ops_a), len(ops_b))`.
 
     Caveats:
         - Only real parts of the expectations are kept, so the operators
           must be Hermitian.
-        - The RDMs of partial_trace / rdm_structure put the lower node label
-          first; swap ops_a and ops_b if node a is the higher one.
+        - The RDMs of `partial_trace` / `rdm_structure` put the lower node
+          label first; swap `ops_a` and `ops_b` if node $a$ is the higher one.
     '''
     rho_ab = np.asarray(rho_ab) / np.trace(rho_ab).real
     da, db = ops_a[0].shape[0], ops_b[0].shape[0]
@@ -510,31 +525,32 @@ def correlation_matrix(rho_ab: np.ndarray, ops_a: list, ops_b: list) -> np.ndarr
 
 
 def geometric_correlations_from_rho(rho_ab: np.ndarray) -> dict:
-    '''
-    Leg-order-independent geometric correlations of two j = 1/2 tetrahedra,
-    from their 4x4 density matrix, in frame units (each frame operator has
-    eigenvalues +-1, so shape_shape and volume_volume are at most 1 and
-    mixed at most sqrt(2)):
+    r'''
+    Leg-order-independent geometric correlations of two $j=\tfrac12$
+    tetrahedra, from their $4\times4$ density matrix, in frame units (each
+    frame operator has eigenvalues $\pm1$, so `shape_shape` and
+    `volume_volume` are at most 1 and `mixed` at most $\sqrt2$):
 
-        shape_shape:   the two singular values of the shape-shape block
-                       (correlation of the dihedral angles);
-        volume_volume: |T_22|, correlation of the orientations (sign of Q);
-        mixed:         norm of the shape-volume blocks.
+    - `shape_shape`: the two singular values of the shape-shape block
+      (correlation of the dihedral angles);
+    - `volume_volume`: $|T_{22}|$, correlation of the orientations (sign of
+      $Q$);
+    - `mixed`: norm of the shape-volume blocks.
 
     All three are unchanged by relabelling the legs of either node and by
     swapping the two nodes.
 
     Args:
-        rho_ab (np.ndarray): 4x4 density matrix of two j = 1/2 nodes (any
-            positive trace; normalised here).
+        rho_ab (np.ndarray): $4\times4$ density matrix of two $j=\tfrac12$
+            nodes (any positive trace; normalised here).
 
     Returns:
-        dict: {"shape_shape": [s0, s1] (descending), "volume_volume": float,
-            "mixed": float}.
+        dict: `{"shape_shape": [s0, s1], "volume_volume": float, "mixed": float}`,
+            with `[s0, s1]` in descending order.
 
     Caveats:
-        - j = 1/2 only, in the basis of tensors.get_iota() (the default
-          geometric_frame).
+        - $j=\tfrac12$ only, in the basis of `tensors.get_iota()` (the default
+          `geometric_frame`).
     '''
     f = geometric_frame()
     t = correlation_matrix(rho_ab, list(f), list(f))
@@ -546,27 +562,28 @@ def geometric_correlations_from_rho(rho_ab: np.ndarray) -> dict:
 
 def dihedral_correlation_from_rho(rho_ab: np.ndarray, slots_a: tuple[int, int],
                                   slots_b: tuple[int, int]) -> float:
-    '''
-    Covariance <cos theta (x) cos theta'> - <cos theta><cos theta'> of the
-    dihedral angle between slots slots_a of node a and slots_b of node b
-    (rho_ab ordered with node a first).
+    r'''
+    Covariance
+    $\langle\cos\theta\otimes\cos\theta'\rangle-\langle\cos\theta\rangle\langle\cos\theta'\rangle$
+    of the dihedral angle between slots `slots_a` of node $a$ and `slots_b` of
+    node $b$ (`rho_ab` ordered with node $a$ first).
 
     Args:
-        rho_ab (np.ndarray): 4x4 density matrix, node a first (any positive
-            trace; normalised here).
-        slots_a (tuple[int, int]): two distinct leg slots of node a.
-        slots_b (tuple[int, int]): two distinct leg slots of node b.
+        rho_ab (np.ndarray): $4\times4$ density matrix, node $a$ first (any
+            positive trace; normalised here).
+        slots_a (tuple[int, int]): two distinct leg slots of node $a$.
+        slots_b (tuple[int, int]): two distinct leg slots of node $b$.
 
     Returns:
-        float: <cos theta_a cos theta_b> - <cos theta_a><cos theta_b>.
+        float: $\langle\cos\theta_a\cos\theta_b\rangle-\langle\cos\theta_a\rangle\langle\cos\theta_b\rangle$.
 
     Raises:
         ValueError: if a slot is outside 0..3 or the two slots coincide.
 
     Caveats:
         - Slot-specific: depends on the edge order, so it is not constant on
-          Aut(G) pair orbits; never broadcast it over orbits.
-        - j = 1/2 only (default operators).
+          $\mathrm{Aut}(G)$ pair orbits; never broadcast it over orbits.
+        - $j=\tfrac12$ only (default operators).
     '''
     return float(correlation_matrix(rho_ab, [cos_dihedral_operator(*slots_a)],
                                     [cos_dihedral_operator(*slots_b)])[0, 0])
@@ -575,28 +592,29 @@ def dihedral_correlation_from_rho(rho_ab: np.ndarray, slots_a: tuple[int, int],
 def oriented_volume_correlation_from_rho(rho_ab: np.ndarray,
                                          slots_a: tuple[int, int, int] = (0, 1, 2),
                                          slots_b: tuple[int, int, int] = (0, 1, 2)) -> float:
-    '''
-    Covariance of the oriented volumes Q of nodes a and b (sign depends on the slots).
+    r'''
+    Covariance of the oriented volumes $Q$ of nodes $a$ and $b$ (sign depends
+    on the slots).
 
     Args:
-        rho_ab (np.ndarray): 4x4 density matrix, node a first (any positive
-            trace; normalised here).
-        slots_a (tuple[int, int, int]): slots defining Q at node a (default
-            (0, 1, 2)).
-        slots_b (tuple[int, int, int]): slots defining Q at node b (default
-            (0, 1, 2)).
+        rho_ab (np.ndarray): $4\times4$ density matrix, node $a$ first (any
+            positive trace; normalised here).
+        slots_a (tuple[int, int, int]): slots defining $Q$ at node $a$ (default
+            `(0, 1, 2)`).
+        slots_b (tuple[int, int, int]): slots defining $Q$ at node $b$ (default
+            `(0, 1, 2)`).
 
     Returns:
-        float: <Q_a Q_b> - <Q_a><Q_b>.
+        float: $\langle Q_aQ_b\rangle-\langle Q_a\rangle\langle Q_b\rangle$.
 
     Raises:
         ValueError: if a slot is outside 0..3 or the slots are not distinct.
 
     Caveats:
         - The sign flips with odd permutations of the slots and depends on the
-          edge order; |value| is geometric_correlations_from_rho's
-          volume_volume times 3/16.
-        - j = 1/2 only (default operators).
+          edge order; its absolute value is `geometric_correlations_from_rho`'s
+          `volume_volume` times $\tfrac{3}{16}$.
+        - $j=\tfrac12$ only (default operators).
     '''
     return float(correlation_matrix(rho_ab, [oriented_volume_operator(slots_a)],
                                     [oriented_volume_operator(slots_b)])[0, 0])
@@ -606,15 +624,15 @@ def oriented_volume_correlation_from_rho(rho_ab: np.ndarray,
 # networks
 # --------------------------------------------------------------------------
 def _invariant(quantity: str):
-    '''
-    The pair function behind geometric_structure.
+    r'''
+    The pair function behind `geometric_structure`.
 
     Args:
         quantity (str): "shape", "volume" or "all".
 
     Returns:
-        callable: 4x4 density matrix -> largest shape-shape singular value
-            ("shape"), volume_volume ("volume") or the full dict ("all").
+        callable: $4\times4$ density matrix -> largest shape-shape singular
+            value ("shape"), `volume_volume` ("volume") or the full dict ("all").
 
     Raises:
         ValueError: for any other `quantity`.
@@ -632,39 +650,44 @@ def geometric_structure(net: qtn.TensorNetwork, G: nx.Graph, quantity: str = "al
                         full: bool = False, symmetric: bool = False, optimize=None,
                         dense_max_n: int = 27, ask_before_contract: bool = False,
                         progbar: bool = False) -> dict:
-    '''
-    Geometric correlations of node pairs (j = 1/2), with the pairs, keys and
-    options of the MI / concurrence functions (entanglement.pair_structure).
+    r'''
+    Geometric correlations of node pairs ($j=\tfrac12$), with the pairs, keys
+    and options of the MI / concurrence functions
+    (`entanglement.pair_structure`).
 
     Args:
-        net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
+        net (qtn.TensorNetwork): network for $|\Psi\rangle$ (see
+            `network.partial_trace`).
         G (nx.Graph or nx.MultiGraph): probed graph.
         quantity (str): "shape" (largest shape-shape singular value),
-            "volume" (|orientation correlation|) or "all" (the dict of
-            geometric_correlations_from_rho).
+            "volume" ($|T_{22}|$, the absolute orientation correlation) or
+            "all" (the dict of `geometric_correlations_from_rho`).
         full (bool): all node pairs instead of adjacent pairs.
-        symmetric (bool): one RDM per pair orbit of Aut(G); exact for the
-            flat state, because the returned quantities do not depend on the
-            leg order. Warns for a network with holonomies.
+        symmetric (bool): one RDM per pair orbit of $\mathrm{Aut}(G)$; exact
+            for the flat state, because the returned quantities do not depend
+            on the leg order. Warns for a network with holonomies.
         optimize (str or cotengra optimizer): contraction path (default:
-            get_path_optimizer()).
-        dense_max_n (int): contract the dense state once if N <= dense_max_n,
-            otherwise one network contraction per pair RDM (default 27).
+            `get_path_optimizer()`).
+        dense_max_n (int): contract the dense state once if
+            $N\le$ `dense_max_n`, otherwise one network contraction per pair
+            RDM (default 27).
         ask_before_contract (bool): print the contraction cost and ask first.
         progbar (bool): show a progress bar during the contraction.
 
     Returns:
         dict: pair -> float ("shape", "volume") or dict ("all"); keys are the
-            pairs as network.adjacent_pairs yields them (G.edges() orientation),
-            or all node pairs with `full`.
+            pairs as `network.adjacent_pairs` yields them (`G.edges()`
+            orientation), or all node pairs with `full`.
 
     Raises:
         ValueError: if `quantity` is not "shape", "volume" or "all".
 
     Caveats:
-        - symmetric=True is wrong in general with holonomies (Aut(G) of the
-          bare graph); use the plain path for such networks.
-        - j = 1/2 only, with the default intertwiner of network.flat_network.
+        - `symmetric=True` is wrong in general with holonomies
+          ($\mathrm{Aut}(G)$ of the bare graph); use the plain path for such
+          networks.
+        - $j=\tfrac12$ only, with the default intertwiner of
+          `network.flat_network`.
     '''
     return pair_structure(net, G, _invariant(quantity), full=full, symmetric=symmetric,
                           optimize=optimize, dense_max_n=dense_max_n,
@@ -675,28 +698,29 @@ def geometric_structure_from_graph(G: nx.Graph, quantity: str = "all", full: boo
                                    symmetric: bool = False, optimize=None,
                                    dense_max_n: int = 27, ask_before_contract: bool = False,
                                    progbar: bool = False, simplify: bool = False) -> dict:
-    '''
-    geometric_structure for the FLAT state (j=1/2, trivial holonomy) on G.
-    Convenience wrapper: builds the network (simplify as in
-    network.flat_network) and calls geometric_structure.
+    r'''
+    `geometric_structure` for the FLAT state ($j=\tfrac12$, trivial holonomy)
+    on `G`. Convenience wrapper: builds the network (`simplify` as in
+    `network.flat_network`) and calls `geometric_structure`.
 
     Args:
         G (nx.Graph or nx.MultiGraph): 4-regular graph, nodes 0..N-1.
         quantity (str): "shape", "volume" or "all" (default).
         full (bool): all node pairs instead of adjacent pairs.
-        symmetric (bool): one RDM per pair orbit of Aut(G) (exact here).
+        symmetric (bool): one RDM per pair orbit of $\mathrm{Aut}(G)$ (exact
+            here).
         optimize (str or cotengra optimizer): contraction path (default:
-            get_path_optimizer()).
-        dense_max_n (int): contract the dense state once if N <= dense_max_n
-            (default 27).
+            `get_path_optimizer()`).
+        dense_max_n (int): contract the dense state once if
+            $N\le$ `dense_max_n` (default 27).
         ask_before_contract (bool): print the contraction cost and ask first.
         progbar (bool): show a progress bar during the contraction.
         simplify (bool): simplify the network before contracting (passed to
-            network.flat_network).
+            `network.flat_network`).
 
     Returns:
         dict: pair -> float ("shape", "volume") or dict ("all"), as
-            geometric_structure.
+            `geometric_structure`.
 
     Raises:
         ValueError: if `quantity` is not "shape", "volume" or "all".
@@ -711,45 +735,46 @@ def dihedral_correlation(net: qtn.TensorNetwork, G: nx.Graph, v: int, links_v: t
                          w: int, links_w: tuple, pairs: list = None, optimize=None,
                          dense_max_n: int = 27, ask_before_contract: bool = False,
                          progbar: bool = False) -> float:
-    '''
-    Covariance of the dihedral angle between links links_v = (e1, e2) at node
-    v and the one between links_w = (f1, f2) at node w (links as yielded by
-    G.edges(); (u, v) in either orientation, (u, v, key) for parallel links,
-    exactly as G.edges(keys=True) yields it).
+    r'''
+    Covariance of the dihedral angle between links `links_v = (e1, e2)` at
+    node `v` and the one between links `links_w = (f1, f2)` at node `w` (links
+    as yielded by `G.edges()`; `(u, v)` in either orientation, `(u, v, key)`
+    for parallel links, exactly as `G.edges(keys=True)` yields it).
 
     Args:
-        net (qtn.TensorNetwork): network for |Psi>, wired as `pairs`.
+        net (qtn.TensorNetwork): network for $|\Psi\rangle$, wired as `pairs`.
         G (nx.Graph or nx.MultiGraph): the graph.
         v (int): first node.
-        links_v (tuple): two links at v.
-        w (int): second node (distinct from v).
-        links_w (tuple): two links at w.
-        pairs (list): leg-index pairs of the wiring (default: flat_network's,
-            i.e. network.edges_to_pairs).
+        links_v (tuple): two links at `v`.
+        w (int): second node (distinct from `v`).
+        links_w (tuple): two links at `w`.
+        pairs (list): leg-index pairs of the wiring (default: `flat_network`'s,
+            i.e. `network.edges_to_pairs`).
         optimize (str or cotengra optimizer): contraction path (default:
-            get_path_optimizer()).
-        dense_max_n (int): dense state if N <= dense_max_n (default 27),
+            `get_path_optimizer()`).
+        dense_max_n (int): dense state if $N\le$ `dense_max_n` (default 27),
             otherwise one network contraction of the pair RDM.
         ask_before_contract (bool): print the contraction cost and ask first.
         progbar (bool): show a progress bar during the contraction.
 
     Returns:
-        float: <cos theta_v cos theta_w> - <cos theta_v><cos theta_w>.
+        float: $\langle\cos\theta_v\cos\theta_w\rangle-\langle\cos\theta_v\rangle\langle\cos\theta_w\rangle$.
 
     Raises:
-        ValueError: if v == w, a link is not at its node, or the two links do
+        ValueError: if `v == w`, a link is not at its node, or the two links do
             not occupy two distinct slots of the node.
 
     Caveats:
         - Slot-specific: plain path only, no symmetric option; the value is
-          not constant on Aut(G) pair orbits.
-        - Pass `pairs` (e.g. spec["pairs"] of circuits.build_circuit) for a
-          network not wired by network.edges_to_pairs.
-        - A bare (u, v) on parallel links matches the first matching slot
-          (the next one for the second link); give (u, v, key) to pick a
+          not constant on $\mathrm{Aut}(G)$ pair orbits.
+        - Pass `pairs` (e.g. `spec["pairs"]` of `circuits.build_circuit`) for a
+          network not wired by `network.edges_to_pairs`.
+        - A bare `(u, v)` on parallel links matches the first matching slot
+          (the next one for the second link); give `(u, v, key)` to pick a
           specific link. A reversed
-          (v, u, key) is not recognised.
-        - With N <= dense_max_n the whole 2^N state is contracted for one pair.
+          `(v, u, key)` is not recognised.
+        - With $N\le$ `dense_max_n` the whole $2^N$ state is contracted for
+          one pair.
     '''
     if v == w:
         raise ValueError("dihedral_correlation needs two distinct nodes")
@@ -772,28 +797,30 @@ def dihedral_correlation(net: qtn.TensorNetwork, G: nx.Graph, v: int, links_v: t
 def node_geometry_structure(net: qtn.TensorNetwork, G: nx.Graph, optimize=None,
                             dense_max_n: int = 27, ask_before_contract: bool = False,
                             progbar: bool = False) -> dict[int, dict]:
-    '''
-    node_geometry of every node (single-node RDMs traced from the pair RDMs
+    r'''
+    `node_geometry` of every node (single-node RDMs traced from the pair RDMs
     of adjacent pairs, as for the single-node entropies; a single-node
     contraction only for nodes on no pair).
 
     Args:
-        net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
+        net (qtn.TensorNetwork): network for $|\Psi\rangle$ (see
+            `network.partial_trace`).
         G (nx.Graph or nx.MultiGraph): the graph, nodes 0..N-1.
         optimize (str or cotengra optimizer): contraction path (default:
-            get_path_optimizer()).
-        dense_max_n (int): contract the dense state once if N <= dense_max_n,
-            otherwise one network contraction per pair RDM (default 27).
+            `get_path_optimizer()`).
+        dense_max_n (int): contract the dense state once if
+            $N\le$ `dense_max_n`, otherwise one network contraction per pair
+            RDM (default 27).
         ask_before_contract (bool): print the contraction cost and ask first.
         progbar (bool): show a progress bar during the contraction.
 
     Returns:
-        dict[int, dict]: node -> node_geometry dict, sorted by node.
+        dict[int, dict]: node -> `node_geometry` dict, sorted by node.
 
     Caveats:
-        - Slot-specific ("cos_dihedral" per slot pair, sign of "Q"): depends
-          on the edge order; plain path only.
-        - j = 1/2 only, in the basis of tensors.get_iota().
+        - Slot-specific (`"cos_dihedral"` per slot pair, sign of `"Q"`):
+          depends on the edge order; plain path only.
+        - $j=\tfrac12$ only, in the basis of `tensors.get_iota()`.
     '''
     N = G.number_of_nodes()
     rho = _rho_fn(net, N, dense_max_n, optimize,

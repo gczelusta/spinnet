@@ -1,22 +1,22 @@
 """
 spinnet: exact quantum-information and quantum-geometry structure of
 spin-network states (intertwiner mutual information, entanglement, geometry).
-Named graphs (K5, K44, Folkman, Doyle-Holt, wreaths, tori, ...) are in
-spinnet.graphs.
+Named graphs ($K_5$, $K_{4,4}$, Folkman, Doyle-Holt, wreaths, tori, ...) are in
+`spinnet.graphs`.
 
-Closed 4-valent graphs with all links in the fundamental j=1/2 representation.
-The flat state (trivial holonomy) is built by flat_network and used by the
-*_from_graph wrappers; holonomy_network puts SU(2) holonomies on the links, and
+Closed 4-valent graphs with all links in the fundamental $j=1/2$ representation.
+The flat state (trivial holonomy) is built by `flat_network` and used by the
+`*_from_graph` wrappers; `holonomy_network` puts $SU(2)$ holonomies on the links, and
 every function taking a network accepts it (the symmetry-reduced ones assume
 the flat state and warn otherwise). Each node is a
 qubit (2-dimensional intertwiner space); the package computes the gauge-
 invariant intertwiner MI between nodes, exactly, by tensor-network contraction,
 with an optional automorphism-orbit reduction that computes one reduced density
-matrix per orbit. Graphs may be simple (nx.Graph) or multigraphs
-(nx.MultiGraph) with parallel links and self-loops. The concurrence of node pairs
-(entanglement of two intertwiner qubits) has the same API (spinnet.entanglement),
+matrix per orbit. Graphs may be simple (`nx.Graph`) or multigraphs
+(`nx.MultiGraph`) with parallel links and self-loops. The concurrence of node pairs
+(entanglement of two intertwiner qubits) has the same API (`spinnet.entanglement`),
 and so do the correlations of the geometry of the quantum tetrahedra -- dihedral
-angles and (oriented) volume (spinnet.geometry).
+angles and (oriented) volume (`spinnet.geometry`).
 
 Quick start:
 

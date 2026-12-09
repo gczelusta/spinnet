@@ -1,9 +1,10 @@
-"""
+r"""
 Reduced density matrices as a reusable data product.
 
 The MI structure needs only entropies, but the very same reduced density
 matrices carry everything else about the state's one- and two-node physics:
-expectation values <O> = Tr(rho O), correlators, purities, negativities. This
+expectation values $\langle O\rangle=\operatorname{Tr}(\rho O)$, correlators,
+purities, negativities. This
 module computes them once, saves them to a compressed `.npz`, and loads them
 back, so an expensive contraction never has to be repeated to ask a new
 question of the same state.
@@ -12,13 +13,14 @@ Index conventions -- these matter as soon as you contract an RDM with an
 operator (they are irrelevant for entropies, which are basis-independent):
 
 - each node is ONE QUBIT: the 2-dimensional intertwiner space of a 4-valent
-  j=1/2 node, in the orthonormal recoupling basis fixed by `tensors.get_iota()`;
+  $j=\tfrac12$ node, in the orthonormal recoupling basis fixed by
+  `tensors.get_iota()`;
 - the four legs of a node are attached in the order the graph's edge list
   visits them (`network.edges_to_pairs`), so relabelling the graph or
   reordering its edges changes this basis by a LOCAL UNITARY. Save the graph
   alongside the matrices (`save_rdms(..., G=G)`) or the basis is ambiguous;
-- a pair RDM `rho_ab` is 4x4 over qubit a (x) qubit b with a < b: position 0 is
-  the LOWER node label, so the row index is 2*i_a + i_b. Use
+- a pair RDM $\rho_{ab}$ is $4\times4$ over qubit $a\otimes$ qubit $b$ with
+  $a<b$: position 0 is the LOWER node label, so the row index is $2i_a+i_b$. Use
   `network.reduce_rho` to trace it back down to one site;
 - every matrix returned or stored here is normalised to unit trace.
 
@@ -51,28 +53,29 @@ from .symmetry import _autgrp, _warn_if_holonomies, pair_orbit_reps
 
 
 def _canon(e: tuple[int, int]) -> tuple[int, int]:
-    '''
+    r'''
     Canonical (sorted) form of a node pair.
 
     Args:
         e (tuple[int, int]): a node pair in either order.
 
     Returns:
-        tuple[int, int]: (a, b) with a <= b.
+        tuple[int, int]: `(a, b)` with $a\le b$.
     '''
     a, b = e
     return (a, b) if a <= b else (b, a)
 
 
 def _unit_trace(rho: np.ndarray) -> np.ndarray:
-    '''
-    Normalise an RDM to unit trace (the network path returns <Psi|Psi>).
+    r'''
+    Normalise an RDM to unit trace (the network path returns
+    $\langle\Psi|\Psi\rangle$).
 
     Args:
         rho (np.ndarray): density matrix with non-zero trace.
 
     Returns:
-        np.ndarray: rho divided by the real part of its trace.
+        np.ndarray: `rho` divided by the real part of its trace.
     '''
     return rho / np.trace(rho).real
 
@@ -93,7 +96,7 @@ def _graph6(G: nx.Graph) -> str:
 def _graph_record(G: nx.Graph) -> dict:
     '''
     How the graph is stored in an RDM file: a graph6 string for a simple graph
-    (unchanged format), the full link list in G.edges() order for a graph with
+    (unchanged format), the full link list in `G.edges()` order for a graph with
     parallel links or self-loops (graph6 cannot represent those). The link order
     also fixes the leg slots, hence the qubit basis.
 
@@ -101,8 +104,8 @@ def _graph_record(G: nx.Graph) -> dict:
         G (nx.Graph or nx.MultiGraph): the graph, nodes 0..N-1.
 
     Returns:
-        dict: {"graph6": str} for a simple graph, otherwise
-            {"multigraph_edges": [[u, v], ...]} in G.edges() order.
+        dict: `{"graph6": str}` for a simple graph, otherwise
+            `{"multigraph_edges": [[u, v], ...]}` in `G.edges()` order.
 
     Caveats:
         - A simple graph is identified by graph6 only, which does not encode
@@ -122,7 +125,7 @@ class _RDMDict(dict):
 
     Attributes:
         state_fingerprint (str or None): `_state_fingerprint` of the network
-            the RDMs come from ("flat" or "holonomy:<digest>"); None if
+            the RDMs come from (`"flat"` or `"holonomy:<digest>"`); None if
             unknown (e.g. a file saved by an older version).
     '''
     state_fingerprint = None
@@ -145,16 +148,16 @@ def _with_fingerprint(rdms: dict, fingerprint) -> _RDMDict:
 
 
 def _state_fingerprint(net: qtn.TensorNetwork) -> str:
-    '''
+    r'''
     Short identifier of the link states of a network, stored with an RDM
     checkpoint so that a resume on the same graph but a different state is
     rejected.
 
     Args:
-        net (qtn.TensorNetwork): network for |Psi>.
+        net (qtn.TensorNetwork): network for $|\Psi\rangle$.
 
     Returns:
-        str: "flat" if no tensor carries HOLONOMY_TAG; otherwise "holonomy:"
+        str: `"flat"` if no tensor carries `HOLONOMY_TAG`; otherwise `"holonomy:"`
             followed by a SHA-256 digest of the tagged tensors (shapes and data
             rounded to 12 decimals, in the network's tensor order; bond names
             are random in quimb and are not used).
@@ -183,11 +186,11 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
                   save_path=None, checkpoint_every: int = 10,
                   resume: bool = True, meta: dict = None
                   ) -> dict[tuple[int, ...], np.ndarray]:
-    '''
+    r'''
     All one- and two-node reduced density matrices of the state, keyed by node
-    tuple: `(v,)` for a single node (2x2) and `(a, b)` with a < b for a pair
-    (4x4, row index 2*i_a + i_b, lower node label first). Unit trace. See the
-    module docstring for the index conventions.
+    tuple: `(v,)` for a single node ($2\times2$) and `(a, b)` with $a<b$ for a
+    pair ($4\times4$, row index $2i_a+i_b$, lower node label first). Unit
+    trace. See the module docstring for the index conventions.
 
     Same contraction strategy and cost as the MI structure functions: only the
     PAIR RDMs are contracted, the single-node ones are traced out of them.
@@ -200,12 +203,14 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
     same `save_path` loads it and computes only what is missing.
 
     Args:
-        net (qtn.TensorNetwork): network for |Psi> (see network.partial_trace).
+        net (qtn.TensorNetwork): network for $|\Psi\rangle$ (see
+            `network.partial_trace`).
         G (nx.Graph or nx.MultiGraph): graph whose adjacent node pairs (or
             all of whose node pairs, if `full`) are the pairs to compute
-            (network.adjacent_pairs: distinct nodes, each pair once).
-        full (bool): if True, every node pair; else only the edges of G.
-        symmetric (bool): if True, contract only ONE pair per orbit of Aut(G).
+            (`network.adjacent_pairs`: distinct nodes, each pair once).
+        full (bool): if True, every node pair; else only the edges of `G`.
+        symmetric (bool): if True, contract only ONE pair per orbit of
+            $\mathrm{Aut}(G)$.
             Valid for the flat state; warns for a network with holonomies.
             The returned dict then holds just those representatives (plus their
             endpoints' single-node RDMs). NOTE: an omitted pair's RDM is
@@ -223,28 +228,29 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
             gives exactly one pair, its smallest edge (`(0, 1)` if nodes 0 and
             1 are adjacent), and its two endpoints.
         optimize (str or cotengra optimizer): contraction path for the large-N
-            path (default: get_path_optimizer()).
-        dense_max_n (int): contract the dense 2^N state once up to this N
+            path (default: `get_path_optimizer()`).
+        dense_max_n (int): contract the dense $2^N$ state once up to this $N$
             (default 27); above it, one network contraction per pair RDM.
         ask_before_contract (bool): pause before each contraction.
         progbar (bool): show a progress bar.
         save_path (str or Path): checkpoint file. Written incrementally; also
             read back first when `resume`.
         checkpoint_every (int): write the file after this many newly computed
-            pairs (default 10; <= 0 disables intermediate writes, leaving only
+            pairs (default 10; $\le 0$ disables intermediate writes, leaving only
             the one on exit).
         resume (bool): if True (default) and `save_path` exists, load it and
             skip the pairs it already holds. The RDMs found there are kept in
             the result even if the current call would not have computed them,
             so a checkpoint is never truncated by a narrower re-run.
-        meta (dict): extra metadata to store in the file (see save_rdms).
+        meta (dict): extra metadata to store in the file (see `save_rdms`).
             The key `state_fingerprint` is set here (see Caveats).
 
     Returns:
         dict[tuple[int, ...], np.ndarray]: canonical sorted node tuple ->
-            unit-trace reduced density matrix ((v,): 2x2, (a, b) with a < b: 4x4).
-            A dict subclass whose attribute `state_fingerprint` ("flat" or
-            "holonomy:<digest>") is stored by `save_rdms`.
+            unit-trace reduced density matrix (`(v,)`: $2\times2$, `(a, b)`
+            with $a<b$: $4\times4$).
+            A dict subclass whose attribute `state_fingerprint` (`"flat"` or
+            `"holonomy:<digest>"`) is stored by `save_rdms`.
 
     Raises:
         ValueError: if `save_path` holds RDMs of a different graph, or of a
@@ -252,17 +258,17 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
             holonomies).
 
     Caveats:
-        - symmetric=True returns orbit representatives only: spectra are
+        - `symmetric=True` returns orbit representatives only: spectra are
           right, but they are NOT valid for operator expectations elsewhere
           in the orbit (use `orbit_map` / `mi_from_rdms(..., G=G)`).
-        - symmetric=True is wrong in general with holonomies (it warns).
+        - `symmetric=True` is wrong in general with holonomies (it warns).
         - Resuming compares the graph and a fingerprint of the holonomies
-          (`state_fingerprint`: "flat" or a digest of the holonomy link
+          (`state_fingerprint`: `"flat"` or a digest of the holonomy link
           tensors). The digest depends on how the network was built, so the
           same holonomy state with a different `simplify` is rejected too.
           Files without a graph or fingerprint (saved directly with
           `save_rdms`, or by an older version) skip those checks.
-        - The matrices are in a basis fixed by the edge order of G; keep G
+        - The matrices are in a basis fixed by the edge order of `G`; keep `G`
           (or save it with the file) to interpret them.
     '''
     N = G.number_of_nodes()
@@ -345,10 +351,10 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
 
 def orbit_map(G: nx.Graph, rdms: dict[tuple[int, ...], np.ndarray],
               full: bool = False) -> dict[tuple[int, ...], tuple[int, ...]]:
-    '''
+    r'''
     Which stored RDM represents which node / pair.
 
-    `rdm_structure(..., symmetric=True)` stores one RDM per orbit of Aut(G);
+    `rdm_structure(..., symmetric=True)` stores one RDM per orbit of $\mathrm{Aut}(G)$;
     this maps EVERY node key `(v,)` and pair key `(a, b)` to the key actually
     present in `rdms` that is unitarily equivalent to it (itself, whenever it is
     present). Use it to read a spectral quantity -- entropy, MI, purity,
@@ -368,11 +374,11 @@ def orbit_map(G: nx.Graph, rdms: dict[tuple[int, ...], np.ndarray],
         G (nx.Graph or nx.MultiGraph): the graph the RDMs belong to, nodes
             0..N-1.
         rdms (dict): as returned by `rdm_structure` / `load_rdms`.
-        full (bool): map all node pairs, not just the edges of G.
+        full (bool): map all node pairs, not just the edges of `G`.
 
     Returns:
         dict[tuple[int, ...], tuple[int, ...]]: canonical key (`(v,)` or
-            `(a, b)` with a < b) -> key present in `rdms`.
+            `(a, b)` with $a<b$) -> key present in `rdms`.
 
     Caveats:
         - Only valid for the flat state: with holonomies, orbit members are
@@ -403,15 +409,15 @@ def orbit_map(G: nx.Graph, rdms: dict[tuple[int, ...], np.ndarray],
 def mi_from_rdms(rdms: dict[tuple[int, ...], np.ndarray], base: float = 2,
                  G: nx.Graph = None, full: bool = False
                  ) -> dict[tuple[int, int], float]:
-    '''
+    r'''
     Mutual information of every pair present in `rdms`, from the stored matrices
-    alone: I(a:b) = S(a) + S(b) - S(ab). No contraction, so this is the cheap
+    alone: $I(a{:}b)=S(a)+S(b)-S(ab)$. No contraction, so this is the cheap
     way back to the MI structure of a saved state.
 
     Pass `G` to expand a symmetry-reduced set (`rdm_structure(symmetric=True)`,
     which stores one RDM per orbit) to the MI of EVERY edge -- or of every node
     pair with `full=True`. That is exact: entropies, unlike the matrices
-    themselves, are constant on orbits of Aut(G) (see `orbit_map`).
+    themselves, are constant on orbits of $\mathrm{Aut}(G)$ (see `orbit_map`).
 
     Args:
         rdms (dict): as returned by `rdm_structure` / `load_rdms`.
@@ -422,7 +428,7 @@ def mi_from_rdms(rdms: dict[tuple[int, ...], np.ndarray], base: float = 2,
         full (bool): with `G`, cover all node pairs instead of the edges.
 
     Returns:
-        dict[tuple[int, int], float]: canonical pair (a, b), a < b -> mutual
+        dict[tuple[int, int], float]: canonical pair `(a, b)`, $a<b$ -> mutual
             information. With `G`, pairs whose orbit is absent from `rdms` (a
             partial checkpoint) are omitted.
 
@@ -430,8 +436,8 @@ def mi_from_rdms(rdms: dict[tuple[int, ...], np.ndarray], base: float = 2,
         KeyError: without `G`, if a pair's endpoint single-node RDM is missing.
 
     Caveats:
-        - Keys are sorted tuples, not oriented as G.edges() yields them (unlike
-          entropy.mutual_information_structure).
+        - Keys are sorted tuples, not oriented as `G.edges()` yields them
+          (unlike `entropy.mutual_information_structure`).
         - Orbit-broadcasting with `G` is exact only for the flat state.
     '''
     ent = {k: entropy_from_rho(v, base) for k, v in rdms.items()}
@@ -459,23 +465,25 @@ def mi_from_rdms(rdms: dict[tuple[int, ...], np.ndarray], base: float = 2,
 
 
 def expect(rho: np.ndarray, op: np.ndarray) -> complex | float:
-    '''
-    Expectation value Tr(rho O) in a stored reduced density matrix.
+    r'''
+    Expectation value $\operatorname{Tr}(\rho O)$ in a stored reduced density
+    matrix.
 
-    `op` must be given in the same basis and site order as `rho`: a 2x2 matrix
-    for a single-node RDM, a 4x4 one for a pair (e.g. `np.kron(A, B)` for A on
-    the lower-labelled node and B on the higher one). See the module docstring.
+    `op` must be given in the same basis and site order as `rho`: a $2\times2$
+    matrix for a single-node RDM, a $4\times4$ one for a pair (e.g.
+    `np.kron(A, B)` for $A$ on the lower-labelled node and $B$ on the higher
+    one). See the module docstring.
 
     Args:
-        rho (np.ndarray): stored RDM (2x2 or 4x4, unit trace).
+        rho (np.ndarray): stored RDM ($2\times2$ or $4\times4$, unit trace).
         op (np.ndarray): operator of the same shape, same basis and site order.
 
     Returns:
         float if the imaginary part is numerically zero (absolute tolerance
-            1e-12, as for a Hermitian operator), otherwise complex.
+            $10^{-12}$, as for a Hermitian operator), otherwise complex.
 
     Caveats:
-        - The qubit basis depends on the edge order of G (local unitary), so
+        - The qubit basis depends on the edge order of `G` (local unitary), so
           `op` must be expressed in that basis.
         - Invalid on a symmetric-run representative standing in for another
           node or pair of its orbit (see `orbit_map`).
@@ -539,7 +547,7 @@ def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
     Pass the graph: the qubit basis is only defined relative to it (see the
     module docstring). A simple graph is stored as a graph6 string (meta key
     `graph6`); a graph with parallel links or self-loops as its link list in
-    G.edges() order (meta key `multigraph_edges`), so a later session can
+    `G.edges()` order (meta key `multigraph_edges`), so a later session can
     rebuild the exact same state.
 
     Args:
@@ -547,7 +555,7 @@ def save_rdms(path, rdms: dict[tuple[int, ...], np.ndarray],
         rdms (dict): as returned by `rdm_structure`.
         G (nx.Graph): graph the RDMs belong to (nodes labelled 0..N-1).
         net (qtn.TensorNetwork): network the RDMs were computed from; its
-            state fingerprint ("flat" or a digest of the holonomies) is stored
+            state fingerprint (`"flat"` or a digest of the holonomies) is stored
             as `state_fingerprint`. Default None: the fingerprint carried by
             `rdms` (set by `rdm_structure` and `load_rdms`) is used, if any.
         **meta (Any): any extra JSON-serialisable metadata to store alongside.

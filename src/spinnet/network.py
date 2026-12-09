@@ -1,17 +1,18 @@
-"""
+r"""
 Building and contracting the spin-network tensor network.
 
 Conventions (shared by the whole package, including `spinnet.engine`):
-- nodes are labelled 0..N-1; each 4-valent node contributes one iota tensor
-  with an open qubit index 'k{i}' and four leg slots;
-- a *leg index* is 4*node + slot, slot in {0, 1, 2, 3}, assigned to the edges
+
+- nodes are labelled $0,\dots,N-1$; each 4-valent node contributes one iota tensor
+  with an open qubit index `k{i}` and four leg slots;
+- a *leg index* is `4*node + slot`, slot $\in\{0, 1, 2, 3\}$, assigned to the edges
   of a node in the order the edge list visits them (`edges_to_pairs`);
 - link tensors sit on edges and join two leg indices.
 
 Graphs may be simple (`nx.Graph`) or multigraphs (`nx.MultiGraph`): parallel
 links and self-loops are allowed everywhere in the package (a self-loop uses
 two slots of its node; `G.degree` counts it twice). Pairs of nodes -- for MI,
-RDMs and symmetry -- are always distinct nodes u != v, each listed once however
+RDMs and symmetry -- are always distinct nodes $u \ne v$, each listed once however
 many links join them (`adjacent_pairs`).
 """
 
@@ -37,17 +38,17 @@ VANISHING_TOL = 1e-10
 
 
 def index_sort_key(ix: str) -> tuple:
-    '''
+    r'''
     Sort key putting index names in NUMERIC order of their digit groups.
 
     Plain `sorted` on quimb index names is lexicographic, so it orders
-    'k0', 'k1', 'k10', 'k11', 'k2', ... -- silently permuting the axes of a
-    dense state for N >= 11 (and of its qubit labels). This key gives
-    'k0', 'k1', ..., 'k9', 'k10', 'k11', and keeps the 'k' legs before the
-    boundary 'm{i}_4' legs.
+    `'k0', 'k1', 'k10', 'k11', 'k2', ...` -- silently permuting the axes of a
+    dense state for $N \ge 11$ (and of its qubit labels). This key gives
+    `'k0', 'k1', ..., 'k9', 'k10', 'k11'`, and keeps the `k` legs before the
+    boundary `m{i}_4` legs.
 
     Args:
-        ix (str): index name, e.g. 'k10' or 'm3_4'.
+        ix (str): index name, e.g. `'k10'` or `'m3_4'`.
 
     Returns:
         tuple: comparable key, digit groups compared as integers and the rest
@@ -55,34 +56,34 @@ def index_sort_key(ix: str) -> tuple:
 
     Caveats:
         - Use it as `sorted(names, key=index_sort_key)` everywhere index names
-          are ordered; a plain `sorted` is wrong as soon as N >= 11.
+          are ordered; a plain `sorted` is wrong as soon as $N \ge 11$.
     '''
     return tuple((0, int(p)) if p.isdigit() else (1, p)
                  for p in re.split(r'(\d+)', ix))
 
 
 def edges_to_pairs(edges: list[tuple[int, int]], N: int = None) -> list[tuple[int, int]]:
-    '''
+    r'''
     Convert the edge list of a spin network to the list of leg-index pairs
     (links). Canonical version: leg
-    index = 4*node + slot, slots consumed in edge-list order.
+    index = `4*node + slot`, slots consumed in edge-list order.
 
-    Repeated edges (parallel links) and self-loops (u, u) are allowed; a
+    Repeated edges (parallel links) and self-loops `(u, u)` are allowed; a
     self-loop takes two consecutive slots of its node.
 
     Args:
-        edges (list of tuple of int): Edges of the spin network, (u, v) or
-            (u, v, ...) (extra entries such as MultiGraph keys are ignored).
+        edges (list of tuple of int): Edges of the spin network, `(u, v)` or
+            `(u, v, ...)` (extra entries such as MultiGraph keys are ignored).
             Their order fixes the slot assignment.
-        N (int): Number of nodes; default None computes it as len(edges)//2,
+        N (int): Number of nodes; default None computes it as `len(edges)//2`,
             valid for closed 4-regular graphs (no open edges).
 
     Returns:
-        list of tuple of int: One (leg, leg) pair per edge, aligned with
-            `edges`; the first leg is at u, the second at v.
+        list of tuple of int: One `(leg, leg)` pair per edge, aligned with
+            `edges`; the first leg is at $u$, the second at $v$.
 
     Raises:
-        IndexError: if a node label is outside 0..N-1.
+        IndexError: if a node label is outside $0,\dots,N-1$.
         ValueError: if a node has more than 4 link ends (a self-loop counts
             twice).
 
@@ -90,7 +91,7 @@ def edges_to_pairs(edges: list[tuple[int, int]], N: int = None) -> list[tuple[in
         - The slot order, hence the wiring and each node's qubit basis, is
           fixed by the edge-list order: reordering the edges changes the state
           by local unitaries (MI unchanged, state vectors and RDM entries not).
-        - Nodes must be integers 0..N-1. Fewer than 4 link ends is allowed
+        - Nodes must be integers $0,\dots,N-1$. Fewer than 4 link ends is allowed
           (open slots); use `check_four_valent` for a closed 4-valent graph.
 
     Usage example:
@@ -129,14 +130,14 @@ def pairs_to_edges(pairs: list[tuple[int, int]]) -> list[tuple[int, int]]:
 
     Args:
         pairs (list of tuple of int): List of links (leg-index pairs, leg
-            index = 4*node + slot).
+            index = `4*node + slot`).
 
     Returns:
-        list of tuple of int: one (node, node) edge per link, aligned with and
-            oriented as `pairs` (self-loops give (u, u)).
+        list of tuple of int: one `(node, node)` edge per link, aligned with and
+            oriented as `pairs` (self-loops give `(u, u)`).
 
     Caveats:
-        - Slot information is lost: edges_to_pairs(pairs_to_edges(p)) returns
+        - Slot information is lost: `edges_to_pairs(pairs_to_edges(p))` returns
           `p` only if the slots of `p` were assigned in edge-list order (not,
           e.g., for the `spec["pairs"]` of `build_circuit`).
     '''
@@ -145,7 +146,7 @@ def pairs_to_edges(pairs: list[tuple[int, int]]) -> list[tuple[int, int]]:
 
 def get_network(link_states: list[np.ndarray], pairs: list[tuple[int, int]],
                 iota: np.ndarray, N: int = None, simplify: bool = False) -> qtn.TensorNetwork:
-    '''
+    r'''
     Create the tensor network of a spin-network state from link states, links
     (leg-index pairs) and the intertwiner tensor.
 
@@ -155,29 +156,29 @@ def get_network(link_states: list[np.ndarray], pairs: list[tuple[int, int]],
     flat state). For holonomies on the links of a graph use holonomy_network.
 
     Args:
-        link_states (list of np.ndarray): One (2, 2) link state per link,
+        link_states (list of np.ndarray): One `(2, 2)` link state per link,
             aligned with `pairs`; row index = leg p, column index = leg q of
-            the link (p, q).
+            the link `(p, q)`.
         pairs (list of tuple of int): List of links (see edges_to_pairs).
-        iota (np.ndarray): Intertwiner tensor, shape (2, 2, 2, 2, 2) (axis 0
+        iota (np.ndarray): Intertwiner tensor, shape `(2, 2, 2, 2, 2)` (axis 0
             the qubit, axes 1..4 the slots), used for every node.
         N (int): Number of nodes; default None computes it as
-            len(link_states)//2 (closed 4-regular network).
+            `len(link_states)//2` (closed 4-regular network).
         simplify (bool): run quimb's `full_simplify_` on the network before
             returning it (default False).
 
     Returns:
-        qtn.TensorNetwork: Tensor network for |Psi> (un-normalised), open
-            indices k0..k{N-1}; node tensors are tagged str(i) and 'i', link
-            tensors 'gh' (plus HOLONOMY_TAG if not flat). Slots left unconnected
-            stay open as m{i}_{slot+1}.
+        qtn.TensorNetwork: Tensor network for $|\Psi\rangle$ (un-normalised), open
+            indices `k0..k{N-1}`; node tensors are tagged `str(i)` and `'i'`, link
+            tensors `'gh'` (plus `HOLONOMY_TAG` if not flat). Slots left unconnected
+            stay open as `m{i}_{slot+1}`.
 
     Caveats:
         - With simplify=True and non-flat links the link tensors are merged
           away, so the vanishing check can no longer run (it only warns); use
           holonomy_network(..., simplify=True), which checks first.
-        - Flatness is tested with atol 1e-12: a singlet times any phase other
-          than +-1 is tagged HOLONOMY_TAG.
+        - Flatness is tested with atol $10^{-12}$: a singlet times any phase other
+          than $\pm 1$ is tagged HOLONOMY_TAG.
     '''
     if N is None:
         N = len(link_states) // 2
@@ -205,12 +206,12 @@ def _is_flat_link(link_state, sing) -> bool:
     True if a link state is plus or minus the singlet (a flat link).
 
     Args:
-        link_state (array_like): the (2, 2) link state.
+        link_state (array_like): the `(2, 2)` link state.
         sing (np.ndarray): the singlet, as returned by `singlet()`.
 
     Returns:
-        bool: True if `link_state` has the singlet's shape and equals +sing or
-            -sing to atol 1e-12.
+        bool: True if `link_state` has the singlet's shape and equals `+sing` or
+            `-sing` to atol $10^{-12}$.
     '''
     a = np.asarray(link_state)
     if a.shape != sing.shape:
@@ -248,7 +249,7 @@ def _flat_counterpart(net: qtn.TensorNetwork):
     Returns:
         qtn.TensorNetwork or None: the flat copy (link tensors set to the
             singlet, HOLONOMY_TAG dropped, complex dtype kept), or None if there
-            are no 'gh' tensors or any of them is not a bare (2, 2) link tensor.
+            are no 'gh' tensors or any of them is not a bare `(2, 2)` link tensor.
     '''
     links = [t for t in net if 'gh' in t.tags]
     if not links or any(t.shape != (2, 2) or 'i' in t.tags for t in links):
@@ -263,23 +264,23 @@ def _flat_counterpart(net: qtn.TensorNetwork):
 
 
 def _check_nonvanishing(net: qtn.TensorNetwork, norm2: float, optimize=None) -> None:
-    '''
+    r'''
     Raise ValueError if the state of a network with holonomies vanishes.
 
-    `norm2` is <Psi|Psi>, already known to the caller (the trace of an RDM or
+    `norm2` is $\langle\Psi|\Psi\rangle$, already known to the caller (the trace of an RDM or
     the norm of a contracted state). It is compared with the norm of the flat
     counterpart of the network (one extra contraction); flat networks are never
     checked, because a flat state never vanishes.
 
     Args:
         net (qtn.TensorNetwork): the network whose state is checked.
-        norm2 (float or complex): <Psi|Psi> of `net`; only its real part is used.
+        norm2 (float or complex): $\langle\Psi|\Psi\rangle$ of `net`; only its real part is used.
         optimize (str or cotengra optimizer): contraction path for the flat
             reference contraction (default None: get_path_optimizer()).
 
     Raises:
-        ValueError: if Re(norm2) <= VANISHING_TOL**2 times the flat norm, i.e.
-            |Psi| / |Psi_flat| <= 1e-10.
+        ValueError: if `Re(norm2) <= VANISHING_TOL**2` times the flat norm, i.e.
+            $\lVert\Psi\rVert / \lVert\Psi_\mathrm{flat}\rVert \le 10^{-10}$.
 
     Caveats:
         - If the link tensors were simplified away, it only issues a
@@ -306,27 +307,27 @@ def _check_nonvanishing(net: qtn.TensorNetwork, norm2: float, optimize=None) -> 
 
 
 def _resolve_holonomies(G: nx.Graph, holonomies: dict, links: list) -> list:
-    '''
+    r'''
     The holonomy of every oriented link in `links`, or None for the identity.
 
-    Keys follow the convention of build_circuit: (u, v) or, for a MultiGraph,
-    (u, v, key) is the link oriented from u to v, and its holonomy acts on the
-    leg at v. A key given in the opposite orientation contributes the inverse
-    h^dagger. A bare (u, v) key may be used for a pair joined by a single link.
+    Keys follow the convention of build_circuit: `(u, v)` or, for a MultiGraph,
+    `(u, v, key)` is the link oriented from $u$ to $v$, and its holonomy acts on the
+    leg at $v$. A key given in the opposite orientation contributes the inverse
+    $h^\dagger$. A bare `(u, v)` key may be used for a pair joined by a single link.
 
     Args:
         G (nx.Graph or nx.MultiGraph): the graph.
-        holonomies (dict or None): {key: 2x2 unitary}.
-        links (list of tuple): oriented links (u, v) or (u, v, key).
+        holonomies (dict or None): `{key: h}`, $h$ a $2\times 2$ unitary.
+        links (list of tuple): oriented links `(u, v)` or `(u, v, key)`.
 
     Returns:
-        list: one 2x2 complex array or None per link, aligned with `links`.
+        list: one $2\times 2$ complex array or None per link, aligned with `links`.
 
     Raises:
         ValueError: for a key that matches no link, a bare key on parallel
-            links, one link's holonomy given more than once (as (u, v) and
-            (v, u), or keyed and bare), or a value that is not a 2x2 unitary
-            matrix (atol 1e-10).
+            links, one link's holonomy given more than once (as `(u, v)` and
+            `(v, u)`, or keyed and bare), or a value that is not a $2\times 2$ unitary
+            matrix (atol $10^{-10}$).
     '''
     if not holonomies:
         return [None] * len(links)
@@ -368,15 +369,15 @@ def _resolve_holonomies(G: nx.Graph, holonomies: dict, links: list) -> list:
 
 
 def check_four_valent(G: nx.Graph) -> None:
-    '''
+    r'''
     Raise ValueError unless G is a closed 4-valent (multi)graph with nodes
-    labelled 0..N-1. Self-loops count twice towards the degree.
+    labelled $0,\dots,N-1$. Self-loops count twice towards the degree.
 
     Args:
         G (nx.Graph or nx.MultiGraph): the graph to validate.
 
     Raises:
-        ValueError: if the nodes are not exactly 0..N-1, or if some node does
+        ValueError: if the nodes are not exactly $0,\dots,N-1$, or if some node does
             not have degree 4.
 
     Caveats:
@@ -394,28 +395,28 @@ def check_four_valent(G: nx.Graph) -> None:
 
 
 def adjacent_pairs(G: nx.Graph, full: bool = False) -> list[tuple[int, int]]:
-    '''
+    r'''
     The node pairs probed by the MI / RDM functions.
 
-    full=False: every pair of DISTINCT adjacent nodes, once, oriented and ordered
-    as G.edges() first yields it (self-loops and repeated parallel links are
-    skipped). For a simple graph without loops this is exactly list(G.edges()),
+    `full=False`: every pair of DISTINCT adjacent nodes, once, oriented and ordered
+    as `G.edges()` first yields it (self-loops and repeated parallel links are
+    skipped). For a simple graph without loops this is exactly `list(G.edges())`,
     so results keyed by these pairs are unchanged for simple graphs.
 
-    full=True: all node pairs, as nx.complete_graph(N).edges() yields them.
+    `full=True`: all node pairs, as `nx.complete_graph(N).edges()` yields them.
 
     Args:
-        G (nx.Graph or nx.MultiGraph): the graph, nodes labelled 0..N-1.
+        G (nx.Graph or nx.MultiGraph): the graph, nodes labelled $0,\dots,N-1$.
         full (bool): all node pairs instead of adjacent ones (default False).
 
     Returns:
-        list[tuple[int, int]]: node pairs u != v, each once. For full=False
-            oriented as in G.edges(); for full=True always (i, j) with i < j.
+        list[tuple[int, int]]: node pairs $u \ne v$, each once. For `full=False`
+            oriented as in `G.edges()`; for `full=True` always `(i, j)` with $i < j$.
 
     Caveats:
-        - With full=True the orientation can differ from G.edges() (e.g. (1, 3)
-          for an edge yielded as (3, 1)), so results keyed by these pairs may
-          not be indexable by G.edges().
+        - With `full=True` the orientation can differ from `G.edges()` (e.g. `(1, 3)`
+          for an edge yielded as `(3, 1)`), so results keyed by these pairs may
+          not be indexable by `G.edges()`.
     '''
     if full:
         return list(nx.complete_graph(G.number_of_nodes()).edges())
@@ -450,24 +451,24 @@ def is_simple(G: nx.Graph) -> bool:
 
 
 def flat_network(G: nx.Graph, simplify: bool = False) -> qtn.TensorNetwork:
-    '''
-    Tensor network of the FLAT state (j=1/2, trivial holonomy) on the graph G:
-    every link carries the singlet, every node the 4-valent j=1/2 iota.
+    r'''
+    Tensor network of the FLAT state ($j=1/2$, trivial holonomy) on the graph G:
+    every link carries the singlet, every node the 4-valent $j=1/2$ iota.
     For non-trivial holonomies use holonomy_network.
 
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
-            0..N-1; parallel links and self-loops are allowed.
+            $0,\dots,N-1$; parallel links and self-loops are allowed.
         simplify (bool): Whether to simplify the tensor network (quimb
             `full_simplify_`; default False).
 
     Returns:
-        qtn.TensorNetwork: network for |Psi_Gamma> (un-normalised, real),
-            open indices k0..k{N-1}.
+        qtn.TensorNetwork: network for $|\Psi_\Gamma\rangle$ (un-normalised, real),
+            open indices `k0..k{N-1}`.
 
     Raises:
         ValueError: from check_four_valent, if G is not 4-valent or its nodes
-            are not labelled 0..N-1.
+            are not labelled $0,\dots,N-1$.
 
     Caveats:
         - Slots are assigned in G.edges() order, so the same graph with edges
@@ -483,27 +484,27 @@ def flat_network(G: nx.Graph, simplify: bool = False) -> qtn.TensorNetwork:
 
 def holonomy_network(G: nx.Graph, holonomies: dict = None,
                      simplify: bool = False, optimize=None) -> qtn.TensorNetwork:
-    '''
-    Tensor network of the j=1/2 state on G with SU(2) holonomies on its links.
+    r'''
+    Tensor network of the $j=1/2$ state on G with SU(2) holonomies on its links.
 
-    The link oriented u -> v carries the matrix singlet @ h.T, i.e. the singlet
-    with the holonomy h acting on the leg at v; links without a holonomy carry
+    The link oriented $u \to v$ carries the matrix `singlet @ h.T`, i.e. the singlet
+    with the holonomy $h$ acting on the leg at $v$; links without a holonomy carry
     the singlet, so holonomies=None gives the flat state (as flat_network).
-    Slots follow edges_to_pairs(G.edges()), as in flat_network.
+    Slots follow `edges_to_pairs(G.edges())`, as in flat_network.
 
-    Gauge transformations h -> g_v h g_u^{-1} leave the state unchanged; they
-    can set the holonomies on a spanning tree to the identity, leaving N+1 of
-    the 2N links with holonomies. A holonomy on a single link (identity on all
-    others) only multiplies the state by tr(h)/2, and the state vanishes when
-    tr(h) = 0. The symmetry-reduced functions assume the flat state and warn
+    Gauge transformations $h \mapsto g_v\, h\, g_u^{-1}$ leave the state unchanged; they
+    can set the holonomies on a spanning tree to the identity, leaving $N+1$ of
+    the $2N$ links with holonomies. A holonomy on a single link (identity on all
+    others) only multiplies the state by $\mathrm{tr}(h)/2$, and the state vanishes when
+    $\mathrm{tr}(h) = 0$. The symmetry-reduced functions assume the flat state and warn
     for networks with holonomies: use the plain functions for them.
 
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
-            0..N-1; parallel links and self-loops are allowed.
-        holonomies (dict): {(u, v): 2x2 unitary} for the link oriented u -> v,
-            or (u, v, key) for a MultiGraph; a key given as (v, u) contributes
-            the inverse h^dagger. Same convention as build_circuit. Default
+            $0,\dots,N-1$; parallel links and self-loops are allowed.
+        holonomies (dict): `{(u, v): h}`, $h$ a $2\times 2$ unitary, for the link oriented $u \to v$,
+            or `(u, v, key)` for a MultiGraph; a key given as `(v, u)` contributes
+            the inverse $h^\dagger$. Same convention as build_circuit. Default
             None (no holonomies: the flat state).
         simplify (bool): simplify the network (default False). The vanishing
             check below then runs here, before simplification merges the link
@@ -513,10 +514,10 @@ def holonomy_network(G: nx.Graph, holonomies: dict = None,
             simplify=True and some link carries a holonomy.
 
     Returns:
-        qtn.TensorNetwork: network for |Psi>, open indices k0..k{N-1}.
+        qtn.TensorNetwork: network for $|\Psi\rangle$, open indices `k0..k{N-1}`.
 
     Raises:
-        ValueError: if G is not 4-valent with nodes 0..N-1 (check_four_valent),
+        ValueError: if G is not 4-valent with nodes $0,\dots,N-1$ (check_four_valent),
             for invalid holonomy keys or values (see _resolve_holonomies), or,
             with simplify=True, if the state vanishes. Without simplify the
             vanishing check runs when the network is first contracted.
@@ -525,7 +526,7 @@ def holonomy_network(G: nx.Graph, holonomies: dict = None,
         - Without simplify, the vanishing check runs only in contract_state,
           get_state_tensor(normalize=True) and partial_trace(check=True); with
           check=False or normalize=False a vanishing state yields round-off.
-        - The *_symmetric functions are wrong in general for these states,
+        - The `*_symmetric` functions are wrong in general for these states,
           even for a uniform holonomy (they warn); use the plain functions.
         - The network is complex whenever a holonomy is given (values are cast
           to complex), doubling the memory of dense paths.
@@ -552,25 +553,25 @@ def holonomy_network(G: nx.Graph, holonomies: dict = None,
 
 
 def get_path_optimizer():
-    '''
+    r'''
     Default contraction-path strategy for the per-RDM network contraction (the
-    large-N fallback in the *_structure functions, and the standalone
+    large-N fallback in the `*_structure` functions, and the standalone
     partial_trace/entropy/mutual_info helpers).
 
-    Returns the cheap, near-instant 'greedy' path finder. We deliberately do NOT
+    Returns the cheap, near-instant `'greedy'` path finder. We deliberately do NOT
     default to cotengra's ReusableHyperOptimizer: each reduced density matrix has a
     different open-index set, so its cached path almost never hits, and one hyperopt
     *search* costs seconds -- thousands of times more than the tiny contraction it
     optimises.
 
-    'greedy' (not opt_einsum's 'auto') because the doubled network has ~6N tensors,
-    far above the size where 'auto' would run its expensive optimal/branch search --
-    'auto' collapses to greedy there anyway, so it only adds dispatch overhead.
+    `'greedy'` (not opt_einsum's `'auto'`) because the doubled network has $\sim 6N$ tensors,
+    far above the size where `'auto'` would run its expensive optimal/branch search --
+    `'auto'` collapses to greedy there anyway, so it only adds dispatch overhead.
     For a genuinely large, high-treewidth single contraction you can still pass an
     explicit cotengra optimizer via `optimize=`.
 
     Returns:
-        str: 'greedy'.
+        str: `'greedy'`.
 
     Caveats:
         - Greedy paths can be far from optimal on large high-treewidth graphs
@@ -580,9 +581,9 @@ def get_path_optimizer():
 
 
 def contract_state(net: qtn.TensorNetwork, check: bool = True) -> qtn.Tensor:
-    '''
-    Contract |Psi> ONCE into a single normalised dense Tensor over the outer
-    indices k0..k_{N-1} (and any boundary legs). O(2^N) memory -- for small/
+    r'''
+    Contract $|\Psi\rangle$ ONCE into a single normalised dense Tensor over the outer
+    indices `k0..k_{N-1}` (and any boundary legs). $O(2^N)$ memory -- for small/
     moderate N only -- but once built, every reduced density matrix is a trivial
     two-tensor trace against it. Re-using this single contraction is dramatically
     faster than re-contracting the doubled network per RDM, so it is the default
@@ -592,21 +593,21 @@ def contract_state(net: qtn.TensorNetwork, check: bool = True) -> qtn.Tensor:
     ValueError instead of normalising round-off noise; see holonomy_network.
 
     Args:
-        net (qtn.TensorNetwork): network for |Psi>.
+        net (qtn.TensorNetwork): network for $|\Psi\rangle$.
         check (bool): for a network with holonomies, check that the state does
             not vanish (one extra contraction of its flat counterpart; default
             True). Flat networks are never checked.
 
     Returns:
         qtn.Tensor: the unit-norm state, one index per outer index of `net`
-            (k0..k{N-1}, plus open boundary legs), in quimb's index order.
+            (`k0..k{N-1}`, plus open boundary legs), in quimb's index order.
 
     Raises:
         ValueError: with check=True, if the state of a network with holonomies
             vanishes.
 
     Caveats:
-        - Memory and time grow as 2^N (state plus contraction intermediates;
+        - Memory and time grow as $2^N$ (state plus contraction intermediates;
           16 bytes per amplitude when complex): small/moderate N only.
         - The index order of the returned tensor is not numeric; address axes
           by index name (rho_from_state does) or sort with index_sort_key.
@@ -623,16 +624,16 @@ def contract_state(net: qtn.TensorNetwork, check: bool = True) -> qtn.Tensor:
 def rho_from_state(psi: qtn.Tensor, keep: list[int]) -> np.ndarray:
     '''
     Reduced density matrix of `keep`, traced from a pre-contracted dense state
-    tensor `psi` (see contract_state). The bra is psi.conj() with only the kept
+    tensor `psi` (see contract_state). The bra is `psi.conj()` with only the kept
     legs renamed, so the complementary legs are summed (traced).
 
     Args:
         psi (qtn.Tensor): dense, normalised state tensor from contract_state,
-            with open indices k0..k{N-1}.
+            with open indices `k0..k{N-1}`.
         keep (list[int]): node indices of the kept subsystem.
 
     Returns:
-        np.ndarray: reduced density matrix, shape (2**k, 2**k) for k = len(keep),
+        np.ndarray: reduced density matrix, shape `(2**k, 2**k)` for $k$ = `len(keep)`,
             row/col ordered by sorted node index (lowest node = most significant
             qubit); unit trace if `psi` is normalised.
 
@@ -640,7 +641,7 @@ def rho_from_state(psi: qtn.Tensor, keep: list[int]) -> np.ndarray:
         - The order of `keep` is ignored: positions always follow sorted node
           labels, whatever order the nodes were passed in.
         - Every outer index not kept, including open boundary legs, is traced.
-        - Each call costs O(2^N) on the dense state; the result is dense, so
+        - Each call costs $O(2^N)$ on the dense state; the result is dense, so
           keep k small.
     '''
     keep = sorted(keep)
@@ -653,30 +654,30 @@ def rho_from_state(psi: qtn.Tensor, keep: list[int]) -> np.ndarray:
 
 def reduce_rho(rho: np.ndarray, keep_positions: list[int],
                n_sites: int = None) -> np.ndarray:
-    '''
+    r'''
     Trace a dense multi-qubit reduced density matrix down to a subset of its
     sites -- a pure array operation, no contraction.
 
-    This is what makes the single-node RDMs free: rho_a = Tr_b rho_ab, so the
-    *_structure functions contract only the PAIR density matrices and obtain
-    every single-node one by tracing a 4x4 matrix.
+    This is what makes the single-node RDMs free: $\rho_a = \mathrm{Tr}_b\,\rho_{ab}$, so the
+    `*_structure` functions contract only the PAIR density matrices and obtain
+    every single-node one by tracing a $4\times 4$ matrix.
 
     Args:
         rho (np.ndarray): density matrix of `n_sites` qubits, shape
-            (2**n, 2**n), row/col ordered as in partial_trace / rho_from_state
+            `(2**n, 2**n)`, row/col ordered as in partial_trace / rho_from_state
             (i.e. by sorted node index).
-        keep_positions (list[int]): POSITIONS (0-based, within rho's own site
+        keep_positions (list[int]): POSITIONS (0-based, within `rho`'s own site
             ordering -- not node labels) of the sites to keep.
         n_sites (int): number of qubits in rho; inferred from its shape if None.
 
     Returns:
         np.ndarray: reduced density matrix on the kept positions, shape
-            (2**k, 2**k), positions in ascending order. Normalisation is
+            `(2**k, 2**k)`, positions in ascending order. Normalisation is
             inherited (the trace is unchanged).
 
     Caveats:
         - `keep_positions` are positions within `rho`, not node labels: for a
-          pair RDM of nodes (a, b), a < b, node a is position 0.
+          pair RDM of nodes $(a, b)$, $a < b$, node $a$ is position 0.
         - The order of `keep_positions` is ignored (sorted ascending).
         - If every site is kept, `rho` itself is returned, not a copy.
     '''
@@ -702,7 +703,7 @@ def get_state_tensor(network: qtn.TensorNetwork, normalize: bool = True) -> np.n
     '''
     Get the dense state vector from the tensor network.
 
-    NOTE: this materialises the full 2^N state vector and does NOT scale to large
+    NOTE: this materialises the full $2^N$ state vector and does NOT scale to large
     N. For entropies/MI use partial_trace / entropy,
     which contract reduced density matrices directly from the network. Kept only
     for small-N inspection and debugging.
@@ -713,17 +714,17 @@ def get_state_tensor(network: qtn.TensorNetwork, normalize: bool = True) -> np.n
             network with holonomies, check that it does not vanish). Default True.
 
     Returns:
-        np.ndarray: flat state vector of length 2**n (n = number of outer
+        np.ndarray: flat state vector of length $2^n$ ($n$ = number of outer
             indices), qubits ordered by the outer index names sorted
-            NUMERICALLY (k0, k1, ..., k9, k10, ...; see `index_sort_key`), i.e.
-            by node label -- not lexicographically; k0 is the most significant.
+            NUMERICALLY (`k0, k1, ..., k9, k10, ...`; see `index_sort_key`), i.e.
+            by node label -- not lexicographically; `k0` is the most significant.
 
     Raises:
         ValueError: with normalize=True, if the state of a network with
             holonomies vanishes.
 
     Caveats:
-        - Memory O(2^N); small N only.
+        - Memory $O(2^N)$; small N only.
         - With normalize=False no vanishing check runs.
         - The vector depends on the slot assignment: it matches a circuit's
           state only for a network built with that circuit's `spec["pairs"]`.
@@ -741,10 +742,10 @@ def partial_trace(net: qtn.TensorNetwork, keep: list[int],
                   keep_boundary: list[int] = None, optimize=None,
                   ask_before_contract: bool = False, progbar: bool = False,
                   check: bool = True) -> np.ndarray:
-    '''
+    r'''
     Reduced density matrix of the kept subsystems, contracted DIRECTLY from the
-    network |Psi> -- the full 2^N state vector is never built. The cost is set by
-    the contraction width (treewidth) of the doubled network, not by 2^N, so this
+    network $|\Psi\rangle$ -- the full $2^N$ state vector is never built. The cost is set by
+    the contraction width (treewidth) of the doubled network, not by $2^N$, so this
     reaches large N on low-treewidth graphs (rings, tori, the symmetric families).
 
     The ket and bra share the index name of every *traced* node, which contracts
@@ -752,10 +753,10 @@ def partial_trace(net: qtn.TensorNetwork, keep: list[int],
     bonds of the bra are renamed first, so only the traced physical legs connect.
 
     Args:
-        net (qtn.TensorNetwork): network for |Psi> with outer indices k0..k_{N-1}
-            (and m{i}_4 for any open boundary links).
+        net (qtn.TensorNetwork): network for $|\Psi\rangle$ with outer indices `k0..k_{N-1}`
+            (and `m{i}_4` for any open boundary links).
         keep (list[int]): node indices whose intertwiner (qubit) index is kept.
-        keep_boundary (list[int]): open boundary-link indices m{i}_4 to keep (if any).
+        keep_boundary (list[int]): open boundary-link indices `m{i}_4` to keep (if any).
         optimize (str or cotengra optimizer): contraction path
             (default: get_path_optimizer()).
         ask_before_contract (bool): print the contraction tree
@@ -768,8 +769,8 @@ def partial_trace(net: qtn.TensorNetwork, keep: list[int],
             default True). Flat networks are never checked.
 
     Returns:
-        np.ndarray: reduced density matrix, un-normalised (trace = <Psi|Psi>),
-            shape (2**m, 2**m) with m = len(keep) + len(keep_boundary); rows
+        np.ndarray: reduced density matrix, un-normalised (trace = $\langle\Psi|\Psi\rangle$),
+            shape `(2**m, 2**m)` with $m$ = `len(keep) + len(keep_boundary)`; rows
             ordered by sorted node index (lowest = most significant), then by
             sorted boundary index.
 
@@ -785,7 +786,7 @@ def partial_trace(net: qtn.TensorNetwork, keep: list[int],
           check=False (as entropy._rho_fn does). A simplified holonomy
           network cannot be checked: it only warns.
         - ask_before_contract blocks on input(): do not use it non-interactively.
-        - Only m{i}_4 boundary legs can be kept; every other outer index not
+        - Only `m{i}_4` boundary legs can be kept; every other outer index not
           kept is traced. The order of `keep` is ignored.
         - Cost is exponential in the contraction width of the doubled network,
           not in N: cheap on rings and tori, not on high-treewidth graphs.

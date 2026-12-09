@@ -1,5 +1,5 @@
 """
-Elementary tensors of the flat j=1/2 sector: the 4-valent intertwiner `iota`
+Elementary tensors of the flat $j=1/2$ sector: the 4-valent intertwiner `iota`
 and the SU(2) singlet carried by every link.
 """
 
@@ -11,9 +11,9 @@ _iota = None
 
 
 def get_iota() -> np.ndarray:
-    '''
-    Return the 4-valent j=1/2 intertwiner tensor `iota`, shape (2, 2, 2, 2, 2):
-    axis 0 is the intertwiner (qubit) index k in {0, 1}, axes 1..4 are the four
+    r'''
+    Return the 4-valent $j=1/2$ intertwiner tensor `iota`, shape `(2, 2, 2, 2, 2)`:
+    axis 0 is the intertwiner (qubit) index $k\in\{0, 1\}$, axes 1..4 are the four
     leg magnetic indices. The two k-components are orthonormal.
 
     Loaded lazily from the bundled data file and cached. If the data file is
@@ -21,8 +21,8 @@ def get_iota() -> np.ndarray:
     reconstructed from `spinnet.engine.Wigner4j`, which requires sympy.
 
     Returns:
-        np.ndarray: the real (2, 2, 2, 2, 2) intertwiner, axis 0 = qubit index
-            k, axes 1..4 = leg slots 0..3. The same cached array is returned on
+        np.ndarray: the real `(2, 2, 2, 2, 2)` intertwiner, axis 0 = qubit index
+            $k$, axes 1..4 = leg slots 0..3. The same cached array is returned on
             every call.
 
     Raises:
@@ -63,12 +63,12 @@ def get_iota() -> np.ndarray:
 
 
 def singlet() -> np.ndarray:
-    '''
+    r'''
     The normalised SU(2) singlet carried by every link of the flat state,
-    as a (2, 2) matrix: (|01> - |10>) / sqrt(2).
+    as a `(2, 2)` matrix: $(|01\rangle - |10\rangle)/\sqrt{2}$.
 
     Returns:
-        np.ndarray: real (2, 2) array [[0, 1], [-1, 0]] / sqrt(2); row = leg at
+        np.ndarray: real `(2, 2)` array `[[0, 1], [-1, 0]] / sqrt(2)`; row = leg at
             the first end of the link, column = leg at the second end. A new
             array on every call.
 

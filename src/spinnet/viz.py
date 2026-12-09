@@ -15,7 +15,7 @@ from .network import adjacent_pairs
 def _pair_value(values: dict, u: int, v: int) -> float:
     '''
     Value of the unordered pair {u, v} in a pair dict keyed in either
-    orientation: `G.edges()` orientation (*_structure) or canonical (*_from_rdms).
+    orientation: `G.edges()` orientation (`*_structure`) or canonical (`*_from_rdms`).
 
     Args:
         values (dict[tuple[int, int], float]): pair structure.
@@ -23,7 +23,7 @@ def _pair_value(values: dict, u: int, v: int) -> float:
         v (int): second node (or region index).
 
     Returns:
-        float: values[(u, v)] if present, else values[(v, u)].
+        float: `values[(u, v)]` if present, else `values[(v, u)]`.
 
     Raises:
         KeyError: if neither orientation is a key of `values`.
@@ -39,9 +39,9 @@ def draw_pair_structure(G: nx.Graph, values: dict[tuple[int, int], float],
                         scale: float = 20, full: bool = False, pos=None) -> None:
     '''
     Draw the graph with edge widths proportional to a pair quantity: the
-    mutual information (mi_from_graph, mutual_information_structure), the
-    concurrence (concurrence_from_graph, concurrence_structure), or any other
-    {pair: value} dict with the same keys (entanglement.pair_structure).
+    mutual information (`mi_from_graph`, `mutual_information_structure`), the
+    concurrence (`concurrence_from_graph`, `concurrence_structure`), or any other
+    `{pair: value}` dict with the same keys (`entanglement.pair_structure`).
     The drawing goes to the current matplotlib axes; nothing is returned.
 
     Args:
@@ -49,10 +49,10 @@ def draw_pair_structure(G: nx.Graph, values: dict[tuple[int, int], float],
             nodes is drawn once with its value (parallel links and self-loops of
             a multigraph are not drawn separately).
         values (dict[tuple[int, int], float]): pair structure, keyed in
-            G.edges() orientation (*_structure functions, see
-            network.adjacent_pairs) or canonically (*_from_rdms).
+            `G.edges()` orientation (`*_structure` functions, see
+            `network.adjacent_pairs`) or canonically (`*_from_rdms`).
         scale (float): scaling factor for edge widths (line width =
-            scale * value; default 20).
+            `scale * value`; default 20).
         full (bool): if True draw all node pairs (values must be a full
             structure). Default False.
         pos (dict): optional networkx layout (node -> position); networkx's
@@ -63,7 +63,7 @@ def draw_pair_structure(G: nx.Graph, values: dict[tuple[int, int], float],
             drawn pair, e.g. a structure computed without `full` drawn with it.
 
     Caveats:
-        - Nodes are drawn as 0..N-1, so G must be labelled 0..N-1.
+        - Nodes are drawn as `0..N-1`, so G must be labelled `0..N-1`.
     '''
     H = nx.Graph()
     H.add_nodes_from(range(G.number_of_nodes()))
@@ -83,7 +83,7 @@ def draw_region_structure(G: nx.Graph, regions: list[list[int]],
                           show_graph: bool = True, edge_labels: bool = True,
                           cmap: str = "tab10", ax=None):
     '''
-    Draw correlations between regions (entanglement.region_structure): one
+    Draw correlations between regions (`entanglement.region_structure`): one
     disc per region, placed at the mean position of its nodes, with line widths
     proportional to the region-pair values and disc areas proportional to the
     region entropies; optionally over the graph with nodes coloured by region.
@@ -91,11 +91,11 @@ def draw_region_structure(G: nx.Graph, regions: list[list[int]],
     Args:
         G (nx.Graph or nx.MultiGraph): the graph.
         regions (list[list[int]]): node sets, as passed to region_structure.
-        values (dict[tuple[int, int], float]): {(i, j): value} for region
-            indices, i < j (first output of region_structure).
-        entropies (dict[int, float]): {i: S(R_i)}; equal disc sizes
-            (0.5 * node_scale) if None (default) or empty (the {} returned by
-            region_structure(..., entropies=False)).
+        values (dict[tuple[int, int], float]): `{(i, j): value}` for region
+            indices, $i < j$ (first output of `region_structure`).
+        entropies (dict[int, float]): `{i: S(R_i)}`, the entropies $S(R_i)$;
+            equal disc sizes (`0.5 * node_scale`) if None (default) or empty
+            (the `{}` returned by `region_structure(..., entropies=False)`).
         pos (dict): node -> position. The default (spring layout, seed 0) may
             put a region's nodes far apart; a layout that follows the geometry
             of the graph gives meaningful region positions.
@@ -152,19 +152,19 @@ def draw_region_structure(G: nx.Graph, regions: list[list[int]],
 def draw_mi_graph(G: nx.Graph, mis: dict[tuple[int, int], float], scale: float = 20,
                   full: bool = False, pos=None) -> None:
     '''
-    Deprecated alias of draw_pair_structure, kept for backward compatibility.
+    Deprecated alias of `draw_pair_structure`, kept for backward compatibility.
     The drawing goes to the current matplotlib axes; nothing is returned.
 
     Args:
         G (nx.Graph or nx.MultiGraph): graph to be drawn.
         mis (dict[tuple[int, int], float]): pair structure (e.g. the MI),
-            forwarded as draw_pair_structure's `values`.
+            forwarded as `draw_pair_structure`'s `values`.
         scale (float): scaling factor for edge widths (default 20).
         full (bool): if True draw all node pairs (default False).
         pos (dict): optional networkx layout (node -> position).
 
     Caveats:
-        - Deprecated: emits a DeprecationWarning; use draw_pair_structure.
+        - Deprecated: emits a DeprecationWarning; use `draw_pair_structure`.
     '''
     warnings.warn("draw_mi_graph is deprecated; use draw_pair_structure, which draws "
                   "any pair quantity (MI, concurrence, ...)", DeprecationWarning,
@@ -178,12 +178,12 @@ def pair_stats(values: dict[tuple[int, int], float]) -> str:
     concurrence, ...), formatted.
 
     Args:
-        values (dict[tuple[int, int], float]): pair structure {pair: value}
+        values (dict[tuple[int, int], float]): pair structure `{pair: value}`
             with scalar values.
 
     Returns:
-        str: "Mean: <mean> std: <std>" with two decimals; the standard
-            deviation is the population one (numpy ddof=0).
+        str: `"Mean: <mean> std: <std>"` with two decimals; the standard
+            deviation is the population one (numpy `ddof=0`).
     '''
     v = list(values.values())
     return f'Mean: {np.mean(v):.2f} std: {np.std(v):.2f}'
@@ -223,17 +223,17 @@ def pair_structure_to_json(values: dict[tuple[int, int], float], N: int, gi: int
 
 def stats_of_mi(mis: dict[tuple[int, int], float]) -> str:
     '''
-    Deprecated alias of pair_stats, kept for backward compatibility.
+    Deprecated alias of `pair_stats`, kept for backward compatibility.
 
     Args:
         mis (dict[tuple[int, int], float]): pair structure, forwarded to
-            pair_stats.
+            `pair_stats`.
 
     Returns:
-        str: "Mean: <mean> std: <std>" with two decimals (pair_stats).
+        str: `"Mean: <mean> std: <std>"` with two decimals (`pair_stats`).
 
     Caveats:
-        - Deprecated: emits a DeprecationWarning; use pair_stats.
+        - Deprecated: emits a DeprecationWarning; use `pair_stats`.
     '''
     warnings.warn("stats_of_mi is deprecated; use pair_stats", DeprecationWarning,
                   stacklevel=2)
@@ -243,7 +243,7 @@ def stats_of_mi(mis: dict[tuple[int, int], float]) -> str:
 def mi_to_json(mis: dict[tuple[int, int], float], N: int, gi: int,
                full: bool = False, folder: str = ".") -> str:
     '''
-    Deprecated alias of pair_structure_to_json with quantity="mi" (same
+    Deprecated alias of `pair_structure_to_json` with `quantity="mi"` (same
     filenames as before: `{folder}/mi[_full]_graph_N{N}_index{gi}.json`).
 
     Args:
@@ -259,7 +259,7 @@ def mi_to_json(mis: dict[tuple[int, int], float], N: int, gi: int,
 
     Caveats:
         - Deprecated: emits a DeprecationWarning; use
-          pair_structure_to_json(..., quantity="mi").
+          `pair_structure_to_json(..., quantity="mi")`.
     '''
     warnings.warn("mi_to_json is deprecated; use pair_structure_to_json(..., quantity='mi')",
                   DeprecationWarning, stacklevel=2)

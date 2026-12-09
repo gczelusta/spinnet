@@ -1,4 +1,4 @@
-"""
+r"""
 Named 4-regular graphs: ready-made spin-network graphs.
 
 Every constructor returns a closed, 4-valent graph with nodes labelled
@@ -11,19 +11,19 @@ geometry do. The constructors are therefore fixed and must not be reordered.
 
 Families:
 
-- `k5` -- the complete graph K5 (boundary of the 4-simplex; the unique
+- `k5` -- the complete graph $K_5$ (boundary of the 4-simplex; the unique
   4-regular graph on 5 nodes).
-- `octahedron` -- the octahedral graph (N = 6).
-- `k44` -- the complete bipartite graph K_{4,4} (N = 8).
-- `wreath` -- W(n,2) = Ci_{2n}(1, n-1): a cycle C_n with every node doubled
+- `octahedron` -- the octahedral graph ($N = 6$).
+- `k44` -- the complete bipartite graph $K_{4,4}$ ($N = 8$).
+- `wreath` -- $W(n,2) = \mathrm{Ci}_{2n}(1, n-1)$: a cycle $C_n$ with every node doubled
   into a pair of non-adjacent twins.
-- `torus` -- T_{n,m} = C_n x C_m, a periodic square grid.
-- `ring` / `circulant` -- circulant graphs Ci_n(a, b); `ring(n)` = Ci_n(1, 2).
-- `folkman` -- the Folkman graph (N = 20), the smallest semisymmetric graph:
+- `torus` -- $T_{n,m} = C_n \times C_m$, a periodic square grid.
+- `ring` / `circulant` -- circulant graphs $\mathrm{Ci}_n(a, b)$; `ring(n)` = $\mathrm{Ci}_n(1, 2)$.
+- `folkman` -- the Folkman graph ($N = 20$), the smallest semisymmetric graph:
   edge-transitive but not vertex-transitive.
-- `doyle_holt` -- the Doyle--Holt graph (N = 27), the smallest half-transitive
+- `doyle_holt` -- the Doyle--Holt graph ($N = 27$), the smallest half-transitive
   graph: vertex- and edge-transitive but not arc-transitive.
-- `graph_14_2` -- the (14,2) graph of the census: N = 14, vanishing edge MI,
+- `graph_14_2` -- the (14,2) graph of the census: $N = 14$, vanishing edge MI,
   not edge-transitive.
 - `dipole` -- two nodes joined by four parallel links (an `nx.MultiGraph`).
 
@@ -58,7 +58,7 @@ def _checked(G: nx.Graph) -> nx.Graph:
 
 def k5() -> nx.Graph:
     '''
-    The complete graph K5 (N = 5).
+    The complete graph $K_5$ ($N = 5$).
 
     The unique 4-regular graph on five nodes: the boundary of the 4-simplex.
     Vertex-, edge- and arc-transitive; the flat state has edge MI 0.122613 bits.
@@ -70,8 +70,8 @@ def k5() -> nx.Graph:
 
 
 def octahedron() -> nx.Graph:
-    '''
-    The octahedral graph (N = 6), i.e. K_{2,2,2} = Ci_6(1, 2) = W(3,2).
+    r'''
+    The octahedral graph ($N = 6$), i.e. $K_{2,2,2} = \mathrm{Ci}_6(1, 2) = W(3,2)$.
 
     Labelled as ``nx.octahedral_graph()`` (the labelling used by the CPC test
     run); `circulant(6, (1, 2))` is the same graph with a different labelling.
@@ -84,7 +84,7 @@ def octahedron() -> nx.Graph:
 
 def k44() -> nx.Graph:
     '''
-    The complete bipartite graph K_{4,4} (N = 8).
+    The complete bipartite graph $K_{4,4}$ ($N = 8$).
 
     Nodes 0..3 form one side and 4..7 the other. The flat state has zero MI on
     every edge.
@@ -96,22 +96,22 @@ def k44() -> nx.Graph:
 
 
 def wreath(n: int) -> nx.Graph:
-    '''
-    The wreath graph W(n,2) = Ci_{2n}(1, n-1) on 2n nodes.
+    r'''
+    The wreath graph $W(n,2) = \mathrm{Ci}_{2n}(1, n-1)$ on $2n$ nodes.
 
-    It is the cycle C_n with every node doubled (lexicographic product
-    C_n[N_2]): nodes i and i+n are non-adjacent twins of site i mod n, and each
-    is joined to both twins of the two neighbouring sites. W(3,2) is the
+    It is the cycle $C_n$ with every node doubled (lexicographic product
+    $C_n[N_2]$): nodes $i$ and $i+n$ are non-adjacent twins of site $i \bmod n$,
+    and each is joined to both twins of the two neighbouring sites. $W(3,2)$ is the
     octahedron (with the labelling of `circulant(6, (1, 2))`).
 
     Args:
-        n (int): number of sites of the underlying cycle, n >= 3.
+        n (int): number of sites of the underlying cycle, $n \ge 3$.
 
     Returns:
         nx.Graph: ``nx.circulant_graph(2 * n, [1, n - 1])``.
 
     Raises:
-        ValueError: if n < 3.
+        ValueError: if $n < 3$.
     '''
     if n < 3:
         raise ValueError(f"W(n,2) needs n >= 3, got n={n}")
@@ -119,21 +119,21 @@ def wreath(n: int) -> nx.Graph:
 
 
 def torus(n: int, m: int = None) -> nx.Graph:
-    '''
-    The torus grid T_{n,m} = C_n x C_m (n*m nodes).
+    r'''
+    The torus grid $T_{n,m} = C_n \times C_m$ ($nm$ nodes).
 
     A square grid with periodic boundary conditions in both directions: a
-    discretisation of the two-torus. Node (i, j) gets the label ``i * m + j``.
+    discretisation of the two-torus. Node $(i, j)$ gets the label ``i * m + j``.
 
     Args:
-        n (int): length of the first cycle, n >= 3.
-        m (int): length of the second cycle, m >= 3. Default: m = n.
+        n (int): length of the first cycle, $n \ge 3$.
+        m (int): length of the second cycle, $m \ge 3$. Default: $m = n$.
 
     Returns:
         nx.Graph: the Cartesian product of two cycles, relabelled to 0..nm-1.
 
     Raises:
-        ValueError: if n < 3 or m < 3 (the grid would not be simple and 4-regular).
+        ValueError: if $n < 3$ or $m < 3$ (the grid would not be simple and 4-regular).
     '''
     m = n if m is None else m
     if n < 3 or m < 3:
@@ -143,19 +143,20 @@ def torus(n: int, m: int = None) -> nx.Graph:
 
 
 def circulant(n: int, jumps=(1, 2)) -> nx.Graph:
-    '''
-    The circulant graph Ci_n(a, b): node i is joined to i +- a and i +- b (mod n).
+    r'''
+    The circulant graph $\mathrm{Ci}_n(a, b)$: node $i$ is joined to $i \pm a$ and
+    $i \pm b \pmod n$.
 
     Args:
         n (int): number of nodes.
-        jumps (tuple[int, int]): the two jumps (a, b). Default (1, 2).
+        jumps (tuple[int, int]): the two jumps $(a, b)$. Default (1, 2).
 
     Returns:
         nx.Graph: ``nx.circulant_graph(n, list(jumps))``.
 
     Raises:
         ValueError: if the jumps do not give a 4-regular simple graph (they must
-            be two distinct values with 0 < a, b < n/2 up to sign mod n).
+            be two distinct values with $0 < a, b < n/2$ up to sign mod $n$).
     '''
     G = nx.circulant_graph(n, list(jumps))
     if any(d != 4 for _, d in G.degree()):
@@ -165,13 +166,13 @@ def circulant(n: int, jumps=(1, 2)) -> nx.Graph:
 
 
 def ring(n: int) -> nx.Graph:
-    '''
-    The ring Ci_n(1, 2): a cycle with next-nearest-neighbour links.
+    r'''
+    The ring $\mathrm{Ci}_n(1, 2)$: a cycle with next-nearest-neighbour links.
 
-    Ci_5(1, 2) is K5 and Ci_6(1, 2) the octahedron.
+    $\mathrm{Ci}_5(1, 2)$ is $K_5$ and $\mathrm{Ci}_6(1, 2)$ the octahedron.
 
     Args:
-        n (int): number of nodes, n >= 5.
+        n (int): number of nodes, $n \ge 5$.
 
     Returns:
         nx.Graph: ``nx.circulant_graph(n, [1, 2])``.
@@ -180,14 +181,14 @@ def ring(n: int) -> nx.Graph:
 
 
 def folkman() -> nx.Graph:
-    '''
-    The Folkman graph (N = 20).
+    r'''
+    The Folkman graph ($N = 20$).
 
     The smallest semisymmetric graph: regular and edge-transitive but not
-    vertex-transitive (Folkman 1967). It is the subdivided double of K5: ten
-    "edge nodes" (the edges of K5) and ten "vertex nodes" (two twin copies of
-    each K5 vertex), every edge node joined to both copies of its two
-    endpoints. Bipartite, |Aut| = 3840, two node orbits.
+    vertex-transitive (Folkman 1967). It is the subdivided double of $K_5$: ten
+    "edge nodes" (the edges of $K_5$) and ten "vertex nodes" (two twin copies of
+    each $K_5$ vertex), every edge node joined to both copies of its two
+    endpoints. Bipartite, $|\mathrm{Aut}| = 3840$, two node orbits.
 
     Returns:
         nx.Graph: the graph6 labelling used by the CPC test run and the paper.
@@ -196,19 +197,19 @@ def folkman() -> nx.Graph:
 
 
 def doyle_holt() -> nx.Graph:
-    '''
-    The Doyle--Holt graph (N = 27).
+    r'''
+    The Doyle--Holt graph ($N = 27$).
 
     The smallest half-transitive graph: vertex- and edge-transitive but not
     arc-transitive (Doyle 1976, Holt 1981), the first of the infinite 4-regular
-    family of Alspach, Marusic and Nowitz (1994). |Aut| = 54, girth 5,
+    family of Alspach, Marusic and Nowitz (1994). $|\mathrm{Aut}| = 54$, girth 5,
     diameter 3.
 
-    Built on Z_9 x Z_3: node (x, y), labelled ``3 * x + y``, is joined to
-    (4x + 1, y + 1) and (4x - 1, y + 1).
+    Built on $\mathbb{Z}_9 \times \mathbb{Z}_3$: node $(x, y)$, labelled
+    ``3 * x + y``, is joined to $(4x + 1, y + 1)$ and $(4x - 1, y + 1)$.
 
     Note:
-        With N = 27 its high treewidth makes the default greedy contraction
+        With $N = 27$ its high treewidth makes the default greedy contraction
         path of a pair RDM need tens of GiB. Pass a cotengra optimizer through
         ``optimize=`` (see ``examples/example_cotengra.py``) or use the dense
         path on a machine with enough memory.
@@ -227,7 +228,7 @@ def doyle_holt() -> nx.Graph:
 
 def graph_14_2() -> nx.Graph:
     '''
-    The (14,2) graph (N = 14).
+    The (14,2) graph ($N = 14$).
 
     Named after its place in the census of 4-regular graphs: a graph whose flat
     state has vanishing MI on every edge without being edge-transitive.
@@ -240,7 +241,7 @@ def graph_14_2() -> nx.Graph:
 
 def dipole() -> nx.MultiGraph:
     '''
-    The dipole graph: two nodes joined by four parallel links (N = 2).
+    The dipole graph: two nodes joined by four parallel links ($N = 2$).
 
     The smallest closed 4-valent graph without self-loops, used in LQG
     cosmology. It is a multigraph, so not every function accepts it (circuits
@@ -334,13 +335,13 @@ def graph_names() -> list[str]:
 
 
 def standard_graphs() -> dict[str, nx.Graph]:
-    '''
-    The reference collection of the correlation surveys (all N <= 25).
+    r'''
+    The reference collection of the correlation surveys (all $N \le 25$).
 
     Vertex-transitive representatives of every symmetric family plus the
     (14,2) and Folkman graphs: K5, octahedron, K44, T(3,3), T(4,4), T(5,5),
     W(6,2), W(8,2), W(12,2), Ci10(1,2), Ci16(1,2), graph_14_2, Folkman.
-    Doyle--Holt (N = 27) is not included; see `doyle_holt`.
+    Doyle--Holt ($N = 27$) is not included; see `doyle_holt`.
 
     Returns:
         dict[str, nx.Graph]: name -> graph, in the order above. Each name is
