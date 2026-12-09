@@ -247,13 +247,15 @@ spinnet/
 ├── LICENSE                  MIT license
 ├── CITATION.cff             how to cite the software
 ├── pyproject.toml           package metadata, dependencies and extras
-├── src/spinnet/          the library
+├── src/spinnet/             the library
 │   ├── tensors.py           intertwiner tensor (bundled) and link singlet
 │   ├── graphs.py            named graphs: K5, K44, Folkman, Doyle-Holt, wreaths, tori, ...
 │   ├── network.py           conventions, network construction, contraction, RDMs
 │   ├── entropy.py           entropies, MI, MI structures (dense-once / per-RDM)
 │   ├── symmetry.py          nauty automorphisms, transitivity, orbit-reduced MI
 │   ├── rdms.py              RDMs as data: save/load, checkpoints, orbit maps
+│   ├── entanglement.py      concurrence, log-negativity, concurrence bounds, regions
+│   ├── geometry.py          quantum-tetrahedron geometry: dihedral angles, volume, correlations
 │   ├── viz.py               drawing and JSON export
 │   ├── circuits.py          compilation into quantum circuits, orderings, costs
 │   ├── blocks.py            PennyLane gate blocks A-E
