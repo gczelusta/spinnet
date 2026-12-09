@@ -1583,6 +1583,54 @@ def test_named_graphs():
     assert abs(sn.mi_from_graph(D)[(0, 1)] - 2.0) < 1e-10    # a Bell pair of intertwiner qubits
 
 
+
+def test_disconnected_graphs():
+    # The state of a graph with several components is the product of the
+    # component states: no correlation across components, and every pipeline
+    # handles it unchanged.
+    K = nx.complete_graph(5)
+    G = nx.disjoint_union(K, K)
+    assert not nx.is_connected(G)
+    sn.check_four_valent(G)
+    full = sn.mi_from_graph(G, full=True)
+    for (a, b), v in full.items():
+        assert abs(v - (K5_EDGE_MI if (a < 5) == (b < 5) else 0.0)) < 1e-6, (a, b)
+    for other in (sn.mi_from_graph_symmetric(G, full=True),
+                  sn.mi_from_graph(G, full=True, dense_max_n=0)):
+        assert max(abs(full[e] - v) for e, v in other.items()) < 1e-10
+    net = sn.flat_network(G)
+    assert abs(sn.entropy(net, list(range(5)))) < 1e-10              # a component is pure
+    assert abs(sn.log_negativity(net, [0], [5])) < 1e-10
+    assert abs(sn.log_negativity(net, [0], [1, 2]) - 0.391444606807) < 1e-10
+
+    # non-isomorphic components, one of them a multigraph: K5 + dipole
+    M = nx.disjoint_union(nx.MultiGraph(K), sn.graphs.dipole())
+    sn.check_four_valent(M)
+    fm = sn.mi_from_graph(M, full=True)
+    assert abs(fm[(5, 6)] - 2) < 1e-10                              # the dipole: one Bell pair
+    assert max(abs(v) for (a, b), v in fm.items() if (a < 5) != (b < 5)) < 1e-10
+    assert max(abs(fm[e] - v) for e, v in sn.mi_from_graph_symmetric(M, full=True).items()) < 1e-10
+
+    # holonomies: still a product; a vanishing component makes the state vanish
+    h = {(0, 1): _rx(0.7), (5, 6): _rx(0.3)}
+    hn = sn.holonomy_network(G, h)
+    mh = sn.mutual_information_structure(hn, G, full=True)
+    assert max(abs(v) for (a, b), v in mh.items() if (a < 5) != (b < 5)) < 1e-10
+    zero_trace = np.array([[0, 1], [-1, 0]])                        # tr h = 0
+    for dense_max_n in (27, 0):
+        assert _raises(ValueError, sn.mutual_information_structure,
+                       sn.holonomy_network(G, {(5, 6): zero_trace}), G,
+                       dense_max_n=dense_max_n)
+
+    try:
+        import pennylane  # noqa: F401
+    except ImportError:
+        print("  (pennylane not installed -- disconnected circuit check skipped)")
+        return
+    mc = _mi_from_vector(sn.circuit_state(G, holonomies=h), 10, list(mh))
+    assert max(abs(mh[e] - mc[e]) for e in mh) < 1e-10
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items())
              if name.startswith("test_") and callable(fn)]
