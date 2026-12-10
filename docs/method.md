@@ -35,14 +35,33 @@ normalised.
 ## The hybrid strategy
 
 Computing a full MI structure needs up to $\binom{N}{2}$ pair RDMs (only $E$ of
-them when just the edge MI is wanted). Two regimes
-(`spinnet.entropy._rho_fn`, switched by `dense_max_n`, default 27):
+them when just the edge MI is wanted). Two strategies
+(`spinnet.entropy._rho_fn`):
 
-- **$N \le$ `dense_max_n` — dense-once:** contract $|\Psi\rangle$ a single
-  time into a dense tensor (`contract_state`), then every RDM is a trivial
-  two-tensor trace against it. The $2^N$ memory is the only cost, amortised over *all* RDMs.
-- **larger $N$ — per-RDM network path:** contract each RDM from the doubled
-  network with a `'greedy'` path (by default) or hyper optimized `cotengra` algorithm.
+- **dense-once:** contract $|\Psi\rangle$ a single time into a dense tensor
+  (`contract_state`), copy it into node order, and trace every RDM from it
+  (one `tensordot` per RDM over the traced blocks). It costs $2^N$ memory and
+  $O(2^N)$ time per RDM, independent of the graph.
+- **per-RDM network path:** contract each RDM from the doubled network with a
+  `'greedy'` path (by default) or a hyper-optimized `cotengra` algorithm. The
+  cost is set by the contraction width, which varies strongly between graphs
+  of the same $N$.
+
+The default `dense_max_n="auto"` chooses per call:
+
+- $N \le 20$: dense (both are sub-second; estimating would cost more).
+- $N > 27$: network (the dense state would need more than 1 GiB).
+- In between, the faster by estimate. Network: the summed greedy
+  contraction cost of the RDMs that will be requested, plus a fixed overhead
+  per RDM. Dense: the cost of contracting the state plus one $2^N$ trace per
+  RDM. The constants were fitted to the benchmark
+  (`benchmarks/calibrate_auto.py`). The greedy paths found for the estimate
+  are reused by the network contractions, so the estimate costs nothing extra
+  when the network path wins. With few RDMs, e.g. one per orbit, the network
+  path is favoured, because dense still pays for the whole state.
+
+An integer `dense_max_n` restores the plain rule: dense exactly when
+$N \le$ `dense_max_n` (`0` forces the network path).
 
 !!! note "Why greedy, not a hyper-optimizer"
     Each RDM has a *different* open-index set, so a cached hyper-optimized

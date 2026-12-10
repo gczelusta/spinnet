@@ -253,7 +253,7 @@ def pair_orbit_reps(pairs: list[tuple[int, int]],
 
 def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
                                            full: bool = False, optimize=None,
-                                           dense_max_n: int = 27, ask_before_contract: bool = False, progbar: bool = False) -> dict[tuple[int, int], float]:
+                                           dense_max_n: int | str = "auto", ask_before_contract: bool = False, progbar: bool = False) -> dict[tuple[int, int], float]:
     r'''
     Symmetry-reduced exact MI: identical result to
     `entropy.mutual_information_structure`, but uses $\mathrm{Aut}(G)$ to contract only ONE
@@ -286,9 +286,11 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
             Default False.
         optimize (str or cotengra optimizer): contraction path for the
             network path (default None: get_path_optimizer(), i.e. 'greedy').
-        dense_max_n (int): contract the dense $2^N$ state once and trace every
-            RDM from it if $N \le$ `dense_max_n` (default 27); otherwise contract
-            each representative RDM from the network (see entropy._rho_fn).
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction tree and wait for
             Enter before each RDM contraction (network path only). Default False.
         progbar (bool): print progress and show a contraction progress bar
@@ -314,8 +316,6 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
     '''
     _warn_if_holonomies(net)
     N = G.number_of_nodes()
-    rho = _rho_fn(net, N, dense_max_n, optimize,
-                  ask_before_contract=ask_before_contract, progbar=progbar)
 
     # Automorphism generators and node orbits of the PROBED graph G.
     generators, node_orbits = _autgrp(G)
@@ -331,6 +331,9 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
     # (by tracing), which are broadcast over their node orbits.
     edges_canon = [canon(e) for e in probed]
     orbit_rep = pair_orbit_reps(edges_canon, generators)
+    rho = _rho_fn(net, N, dense_max_n, optimize,
+                  ask_before_contract=ask_before_contract, progbar=progbar,
+                  subsets=sorted(set(orbit_rep.values())))
     ent1_rep = {}
     ent2_rep = {}
     ent2 = {}
@@ -360,7 +363,7 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
 
 
 def mi_from_graph_symmetric(G: nx.Graph, full: bool = False, optimize=None,
-                            dense_max_n: int = 27, ask_before_contract: bool = False, progbar: bool = False,
+                            dense_max_n: int | str = "auto", ask_before_contract: bool = False, progbar: bool = False,
                             simplify: bool = False) -> dict[tuple[int, int], float]:
     r'''
     Symmetry-reduced counterpart of `entropy.mi_from_graph`: same result, but
@@ -377,8 +380,11 @@ def mi_from_graph_symmetric(G: nx.Graph, full: bool = False, optimize=None,
             distinct adjacent nodes, once. Default False.
         optimize (str or cotengra optimizer): contraction path for the
             network path (default None: get_path_optimizer()).
-        dense_max_n (int): dense/network threshold on N (default 27; see
-            `mutual_information_structure_symmetric`).
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction tree and wait for
             Enter before each RDM contraction (network path only).
         progbar (bool): print progress / show a progress bar (network path only).

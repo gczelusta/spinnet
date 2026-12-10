@@ -300,7 +300,11 @@ states at N >= 22 and T(5,5) on the network path freeze a 4 GiB machine. The
 `long` profile (random graphs to N = 32 with five seeds, where the per-RDM
 network path overtakes the dense one) runs every call in a worker process that
 is killed after a time or memory limit, and skips graphs whose contraction width
-exceeds a cap. An interrupted run continues with `--resume`.
+exceeds a cap. An interrupted run continues with `--resume`; `--resume
+--methods dense auto` reruns only those methods on the existing records.
+`benchmarks/calibrate_auto.py` refits the constants of the default
+`dense_max_n="auto"` rule (dense or network per graph, from contraction costs)
+against a results file and reports how often it picks the faster path.
 
 ## Documentation
 

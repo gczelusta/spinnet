@@ -648,7 +648,7 @@ def _invariant(quantity: str):
 
 def geometric_structure(net: qtn.TensorNetwork, G: nx.Graph, quantity: str = "all",
                         full: bool = False, symmetric: bool = False, optimize=None,
-                        dense_max_n: int = 27, ask_before_contract: bool = False,
+                        dense_max_n: int | str = "auto", ask_before_contract: bool = False,
                         progbar: bool = False) -> dict:
     r'''
     Geometric correlations of node pairs ($j=\tfrac12$), with the pairs, keys
@@ -668,9 +668,11 @@ def geometric_structure(net: qtn.TensorNetwork, G: nx.Graph, quantity: str = "al
             on the leg order. Warns for a network with holonomies.
         optimize (str or cotengra optimizer): contraction path (default:
             `get_path_optimizer()`).
-        dense_max_n (int): contract the dense state once if
-            $N\le$ `dense_max_n`, otherwise one network contraction per pair
-            RDM (default 27).
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction cost and ask first.
         progbar (bool): show a progress bar during the contraction.
 
@@ -696,7 +698,7 @@ def geometric_structure(net: qtn.TensorNetwork, G: nx.Graph, quantity: str = "al
 
 def geometric_structure_from_graph(G: nx.Graph, quantity: str = "all", full: bool = False,
                                    symmetric: bool = False, optimize=None,
-                                   dense_max_n: int = 27, ask_before_contract: bool = False,
+                                   dense_max_n: int | str = "auto", ask_before_contract: bool = False,
                                    progbar: bool = False, simplify: bool = False) -> dict:
     r'''
     `geometric_structure` for the FLAT state ($j=\tfrac12$, trivial holonomy)
@@ -711,8 +713,11 @@ def geometric_structure_from_graph(G: nx.Graph, quantity: str = "all", full: boo
             here).
         optimize (str or cotengra optimizer): contraction path (default:
             `get_path_optimizer()`).
-        dense_max_n (int): contract the dense state once if
-            $N\le$ `dense_max_n` (default 27).
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction cost and ask first.
         progbar (bool): show a progress bar during the contraction.
         simplify (bool): simplify the network before contracting (passed to
@@ -733,7 +738,7 @@ def geometric_structure_from_graph(G: nx.Graph, quantity: str = "all", full: boo
 
 def dihedral_correlation(net: qtn.TensorNetwork, G: nx.Graph, v: int, links_v: tuple,
                          w: int, links_w: tuple, pairs: list = None, optimize=None,
-                         dense_max_n: int = 27, ask_before_contract: bool = False,
+                         dense_max_n: int | str = "auto", ask_before_contract: bool = False,
                          progbar: bool = False) -> float:
     r'''
     Covariance of the dihedral angle between links `links_v = (e1, e2)` at
@@ -752,8 +757,11 @@ def dihedral_correlation(net: qtn.TensorNetwork, G: nx.Graph, v: int, links_v: t
             i.e. `network.edges_to_pairs`).
         optimize (str or cotengra optimizer): contraction path (default:
             `get_path_optimizer()`).
-        dense_max_n (int): dense state if $N\le$ `dense_max_n` (default 27),
-            otherwise one network contraction of the pair RDM.
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction cost and ask first.
         progbar (bool): show a progress bar during the contraction.
 
@@ -773,8 +781,9 @@ def dihedral_correlation(net: qtn.TensorNetwork, G: nx.Graph, v: int, links_v: t
           (the next one for the second link); give `(u, v, key)` to pick a
           specific link. A reversed
           `(v, u, key)` is not recognised.
-        - With $N\le$ `dense_max_n` the whole $2^N$ state is contracted for
-          one pair.
+        - With an integer `dense_max_n` $\ge N$ the whole $2^N$ state is
+          contracted for one pair ("auto" weighs that against one network
+          contraction).
     '''
     if v == w:
         raise ValueError("dihedral_correlation needs two distinct nodes")
@@ -786,16 +795,17 @@ def dihedral_correlation(net: qtn.TensorNetwork, G: nx.Graph, v: int, links_v: t
             raise ValueError(f"links {links} do not occupy two slots of node {node}")
         return s1[0], s2[0]
     sv, sw = two_slots(v, links_v), two_slots(w, links_w)
-    rho = _rho_fn(net, G.number_of_nodes(), dense_max_n, optimize,
-                  ask_before_contract=ask_before_contract, progbar=progbar)
     a, b = sorted((v, w))
+    rho = _rho_fn(net, G.number_of_nodes(), dense_max_n, optimize,
+                  ask_before_contract=ask_before_contract, progbar=progbar,
+                  subsets=[(a, b)])
     r = rho([a, b])
     sa, sb = (sv, sw) if a == v else (sw, sv)
     return dihedral_correlation_from_rho(r, sa, sb)
 
 
 def node_geometry_structure(net: qtn.TensorNetwork, G: nx.Graph, optimize=None,
-                            dense_max_n: int = 27, ask_before_contract: bool = False,
+                            dense_max_n: int | str = "auto", ask_before_contract: bool = False,
                             progbar: bool = False) -> dict[int, dict]:
     r'''
     `node_geometry` of every node (single-node RDMs traced from the pair RDMs
@@ -808,9 +818,11 @@ def node_geometry_structure(net: qtn.TensorNetwork, G: nx.Graph, optimize=None,
         G (nx.Graph or nx.MultiGraph): the graph, nodes 0..N-1.
         optimize (str or cotengra optimizer): contraction path (default:
             `get_path_optimizer()`).
-        dense_max_n (int): contract the dense state once if
-            $N\le$ `dense_max_n`, otherwise one network contraction per pair
-            RDM (default 27).
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction cost and ask first.
         progbar (bool): show a progress bar during the contraction.
 
@@ -823,13 +835,19 @@ def node_geometry_structure(net: qtn.TensorNetwork, G: nx.Graph, optimize=None,
         - $j=\tfrac12$ only, in the basis of `tensors.get_iota()`.
     '''
     N = G.number_of_nodes()
-    rho = _rho_fn(net, N, dense_max_n, optimize,
-                  ask_before_contract=ask_before_contract, progbar=progbar)
-    out = {}
+    # Pairs needed to cover every node once (the same pairs as before the
+    # strategy choice, which needs them up front).
+    needed, covered = [], set()
     for u, v in adjacent_pairs(G):
         a, b = sorted((u, v))
-        if a in out and b in out:
-            continue
+        if a not in covered or b not in covered:
+            needed.append((a, b))
+            covered |= {a, b}
+    rho = _rho_fn(net, N, dense_max_n, optimize,
+                  ask_before_contract=ask_before_contract, progbar=progbar,
+                  subsets=needed)
+    out = {}
+    for a, b in needed:
         r = rho([a, b])
         for node, pos in ((a, 0), (b, 1)):
             if node not in out:

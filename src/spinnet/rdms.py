@@ -181,7 +181,7 @@ def _state_fingerprint(net: qtn.TensorNetwork) -> str:
 
 
 def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
-                  symmetric: bool = False, optimize=None, dense_max_n: int = 27,
+                  symmetric: bool = False, optimize=None, dense_max_n: int | str = "auto",
                   ask_before_contract: bool = False, progbar: bool = False,
                   save_path=None, checkpoint_every: int = 10,
                   resume: bool = True, meta: dict = None
@@ -229,8 +229,11 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
             1 are adjacent), and its two endpoints.
         optimize (str or cotengra optimizer): contraction path for the large-N
             path (default: `get_path_optimizer()`).
-        dense_max_n (int): contract the dense $2^N$ state once up to this $N$
-            (default 27); above it, one network contraction per pair RDM.
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): pause before each contraction.
         progbar (bool): show a progress bar.
         save_path (str or Path): checkpoint file. Written incrementally; also
@@ -311,7 +314,7 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
         if rho is None:
             rho = _rho_fn(net, N, dense_max_n, optimize,
                           ask_before_contract=ask_before_contract,
-                          progbar=progbar)
+                          progbar=progbar, subsets=pairs)
         return rho(nodes)
 
     n_new = 0

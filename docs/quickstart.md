@@ -125,8 +125,8 @@ mi, _ = sn.region_structure_from_graph(G, regions, quantity="mi", entropies=Fals
 sn.draw_region_structure(G, regions, en, S, pos=pos)    # discs ~ S(R), lines ~ E_N
 ```
 
-The strategy follows the other structure functions (one dense contraction
-below `dense_max_n`, otherwise one network contraction per pair of regions).
+The strategy follows the other structure functions (one dense contraction,
+or one network contraction per pair of regions, chosen by `dense_max_n`).
 Each joint density matrix has $2^{|R_i|+|R_j|}$ rows, so
 $|R_i|+|R_j|\le$ `max_sites` (default 12). Give `draw_region_structure` a
 layout `pos` that follows the geometry of the graph: each region is drawn at
@@ -190,7 +190,7 @@ I   = (sn.entropy_from_state(psi, [0]) + sn.entropy_from_state(psi, [3])
        - sn.entropy_from_state(psi, [0, 3]))
 ```
 
-This is what the `*_structure` functions do internally below `dense_max_n`;
+This is what the `*_structure` functions do internally on their dense path;
 the standalone `entropy`/`mutual_info` instead contract each RDM from the
 network, which only pays off at large $N$ on low-treewidth graphs.
 
@@ -233,11 +233,14 @@ net = sn.get_network(links, pairs, sn.get_iota(), N=G.number_of_nodes())
 
 Both `mi_from_graph*` and `mutual_information_structure*` accept:
 
-- `dense_max_n` (default 27): up to this $N$ the state is contracted **once**
-  and every RDM is traced from the dense tensor (fast, $2^N$ memory).
-  Above it, each RDM is contracted directly from the
-  doubled network (treewidth-bounded, reaches large $N$ on low-treewidth
-  graphs). Set `dense_max_n=0` to force the network path.
+- `dense_max_n` (default `"auto"`): with the dense strategy the state is
+  contracted **once** and every RDM is traced from it ($2^N$ memory); with the
+  network strategy each RDM is contracted directly from the doubled network
+  (treewidth-bounded, reaches large $N$ on low-treewidth graphs). `"auto"`
+  uses dense for $N\le 20$, network for $N > 27$, and in between whichever
+  the contraction costs predict to be faster. An integer uses dense exactly
+  for $N\le$ `dense_max_n`: `dense_max_n=0` forces the network path, a
+  smaller value limits memory on small machines.
 - `optimize`: contraction path for the network path (default `'greedy'`; pass
   a `cotengra` optimizer for large, high-treewidth contractions).
 

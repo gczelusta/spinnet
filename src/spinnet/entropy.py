@@ -3,17 +3,31 @@ Von Neumann entropies and mutual information of spin-network states.
 
 Two exact strategies (picked automatically by the `*_structure` functions):
 
-- $N \le$ `dense_max_n`: contract $|\Psi\rangle$ once, trace every RDM from the dense tensor;
-- larger N: contract each RDM directly from the network (treewidth-bounded).
+- dense: contract $|\Psi\rangle$ once, trace every RDM from the dense tensor;
+- network: contract each RDM directly from the network (treewidth-bounded).
+
+The default `dense_max_n="auto"` picks the cheaper one per call from contraction
+costs (see `_rho_fn`); an integer `dense_max_n` uses dense exactly when
+$N \le$ `dense_max_n`.
 """
 
 import networkx as nx
 import numpy as np
 import quimb.tensor as qtn
 
-from .network import (adjacent_pairs, contract_state, edges_to_pairs, flat_network,
+from .network import (_doubled_network, _rho_from_sorted, _sorted_state,
+                      adjacent_pairs, contract_state, edges_to_pairs, flat_network,
                       get_path_optimizer, partial_trace, reduce_rho,
                       rho_from_state)
+
+# Strategy choice for dense_max_n="auto" (see _choose_dense). Times measured on
+# the benchmark machine (benchmarks/results/scaling_long.json and
+# benchmarks/calibrate_auto.py); only their ratios matter for the choice.
+AUTO_DENSE_MIN_N = 20       # dense without estimating: both paths are sub-second
+AUTO_DENSE_MAX_N = 27       # memory guard: 2^27 amplitudes = 1 GiB (2 GiB complex)
+NET_COST_PER_S = 2.0**35.1  # greedy contraction_cost units per second
+NET_S_PER_RDM = 0.01        # per-RDM overhead of a network contraction (s)
+DENSE_S_PER_AMP = 5.1e-9    # dense trace of one RDM, per amplitude (s)
 
 
 def entropy_from_rho(rho: np.ndarray, base: float = 2) -> float:
@@ -57,7 +71,7 @@ def entropy_from_state(psi: qtn.Tensor, keep: list[int], base: float = 2) -> flo
     Use this to amortise ONE `contract_state` call over many entropies/MIs on
     the same state -- e.g. a cheap single-edge filter in a scan over graphs --
     when N is small enough for the dense state (the `*_structure` functions do
-    the same internally below `dense_max_n`).
+    the same internally on their dense path).
 
     Args:
         psi (qtn.Tensor): dense, normalised state tensor from
@@ -150,31 +164,90 @@ def mutual_info(net: qtn.TensorNetwork, nodesA: list[int], nodesB: list[int],
                       optimize=optimize))
 
 
-def _rho_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize,
-            ask_before_contract: bool = False, progbar: bool = False):
+def _choose_dense(net: qtn.TensorNetwork, N: int, subsets, optimize) -> tuple[bool, dict]:
     r'''
-    Pick the strategy for computing MANY reduced density matrices on one state:
+    The `dense_max_n="auto"` rule: dense or network for this call, by estimated time.
 
-    - $N \le$ `dense_max_n`: contract $|\Psi\rangle$ ONCE and trace each RDM from it (fast).
-    - otherwise: contract each RDM directly from the network (scales past $2^N$).
+    - $N \le$ `AUTO_DENSE_MIN_N`: dense (cheaper than estimating).
+    - $N >$ `AUTO_DENSE_MAX_N`: network (the dense state would not fit).
+    - otherwise the smaller of two estimates:
+      network $= \sum_s \mathrm{cost}(s)/$`NET_COST_PER_S` $+ n\,$`NET_S_PER_RDM`, summed
+      over the $n$ requested subsets $s$ with the greedy contraction cost of
+      each RDM; dense $= \mathrm{cost}(\Psi)/$`NET_COST_PER_S` $+ n\,$`DENSE_S_PER_AMP`$\,2^N$
+      (contract the state once, then one trace per RDM).
 
     Args:
         net (qtn.TensorNetwork): network for $|\Psi\rangle$.
-        N (int): number of nodes (decides the strategy).
-        dense_max_n (int): largest N for the dense strategy.
+        N (int): number of nodes.
+        subsets (list of node tuples or None): the RDMs the caller will
+            request. None keeps the old rule (dense for $N \le$ `AUTO_DENSE_MAX_N`).
+        optimize: the caller's contraction path optimizer; greedy paths found
+            for the estimate are returned for reuse only when it is None.
+
+    Returns:
+        tuple[bool, dict]: whether to use the dense path, and
+            sorted node tuple -> greedy contraction path, for reuse by the
+            network path (empty when dense is chosen or paths are not reusable).
+    '''
+    if N <= AUTO_DENSE_MIN_N:
+        return True, {}
+    if N > AUTO_DENSE_MAX_N:
+        return False, {}
+    if subsets is None:
+        return True, {}
+    keys = list(dict.fromkeys(tuple(sorted(s)) for s in subsets))
+    if not keys:
+        return True, {}
+    paths, cost = {}, 0.0
+    for key in keys:
+        tn, row, col = _doubled_network(net, list(key))
+        tree = tn.contraction_tree(optimize='greedy', output_inds=tuple(row + col))
+        cost += float(tree.contraction_cost())
+        paths[key] = tree.get_path()
+    t_net = cost / NET_COST_PER_S + len(keys) * NET_S_PER_RDM
+    outer = net.outer_inds()
+    state_tree = net.contraction_tree(optimize='greedy', output_inds=outer)
+    amplitudes = float(np.prod([net.ind_size(ix) for ix in outer], dtype=float))
+    t_dense = (float(state_tree.contraction_cost()) / NET_COST_PER_S
+               + len(keys) * DENSE_S_PER_AMP * amplitudes)
+    if t_dense <= t_net:
+        return True, {}
+    return False, (paths if optimize is None else {})
+
+
+def _rho_fn(net: qtn.TensorNetwork, N: int, dense_max_n, optimize,
+            ask_before_contract: bool = False, progbar: bool = False,
+            subsets=None):
+    r'''
+    Pick the strategy for computing MANY reduced density matrices on one state:
+
+    - dense: contract $|\Psi\rangle$ ONCE and trace each RDM from it;
+    - network: contract each RDM directly from the network (scales past $2^N$).
+
+    With `dense_max_n="auto"` the choice is `_choose_dense`'s, from the
+    contraction costs of the requested `subsets`; with an integer, dense
+    exactly when $N \le$ `dense_max_n`.
+
+    Args:
+        net (qtn.TensorNetwork): network for $|\Psi\rangle$.
+        N (int): number of nodes.
+        dense_max_n (int or "auto"): the strategy rule (see above).
         optimize (str or cotengra optimizer): contraction path of the network
             strategy (default None: get_path_optimizer()); unused by the dense one.
         ask_before_contract (bool): forwarded to partial_trace (network
             strategy only).
         progbar (bool): forwarded to partial_trace (network strategy only).
+        subsets (list of node tuples or None): the RDMs that will be requested,
+            for the "auto" estimate. Other subsets may still be requested.
 
     Returns:
         callable: `rho(nodes) -> np.ndarray`, the RDM of the given nodes, row/col
             in sorted node order.
 
     Raises:
-        ValueError: if the state of a network with holonomies vanishes; raised
-            here on the dense path, by the first `rho` call on the network path.
+        ValueError: if `dense_max_n` is neither an integer nor "auto"; if the
+            state of a network with holonomies vanishes (raised here on the
+            dense path, by the first `rho` call on the network path).
 
     Caveats:
         - Normalisation differs by strategy: unit trace on the dense path,
@@ -182,10 +255,20 @@ def _rho_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize,
           before using the RDM as a state.
         - The dense path contracts the full $2^N$ state eagerly, at call time.
         - The network path checks for a vanishing state on the first RDM only.
+        - With "auto" the greedy paths of the estimate are reused for the
+          network contractions when `optimize` is None; a custom `optimize`
+          is used as given (the estimate is still greedy).
     '''
-    if N <= dense_max_n:
-        psi = contract_state(net)
-        return lambda nodes: rho_from_state(psi, list(nodes))
+    paths = {}
+    if isinstance(dense_max_n, str):
+        if dense_max_n != "auto":
+            raise ValueError(f'dense_max_n must be an integer or "auto", not {dense_max_n!r}')
+        use_dense, paths = _choose_dense(net, N, subsets, optimize)
+    else:
+        use_dense = N <= dense_max_n
+    if use_dense:
+        state = _sorted_state(contract_state(net))
+        return lambda nodes: _rho_from_sorted(*state, list(nodes))
     if optimize is None:
         optimize = get_path_optimizer()
     # A network with holonomies is checked for a vanishing state on the first
@@ -193,7 +276,8 @@ def _rho_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize,
     checked = [False]
 
     def rho(nodes):
-        r = partial_trace(net, list(nodes), optimize=optimize,
+        opt = paths.get(tuple(sorted(nodes)), optimize)
+        r = partial_trace(net, list(nodes), optimize=opt,
                           ask_before_contract=ask_before_contract,
                           progbar=progbar, check=not checked[0])
         checked[0] = True
@@ -201,7 +285,8 @@ def _rho_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize,
     return rho
 
 
-def _entropy_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize, ask_before_contract: bool = False, progbar: bool = False):
+def _entropy_fn(net: qtn.TensorNetwork, N: int, dense_max_n, optimize, ask_before_contract: bool = False, progbar: bool = False,
+                subsets=None):
     r'''
     Pick the entropy strategy for computing MANY entropies on one state
     (thin wrapper over _rho_fn).
@@ -209,10 +294,11 @@ def _entropy_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize, ask_
     Args:
         net (qtn.TensorNetwork): network for $|\Psi\rangle$.
         N (int): number of nodes.
-        dense_max_n (int): largest N for the dense strategy (see _rho_fn).
+        dense_max_n (int or "auto"): strategy rule (see _rho_fn).
         optimize (str or cotengra optimizer): see _rho_fn.
         ask_before_contract (bool): see _rho_fn.
         progbar (bool): see _rho_fn.
+        subsets (list of node tuples or None): see _rho_fn.
 
     Returns:
         callable: `ent(nodes) -> float`, the von Neumann entropy in bits.
@@ -222,7 +308,8 @@ def _entropy_fn(net: qtn.TensorNetwork, N: int, dense_max_n: int, optimize, ask_
             _rho_fn).
     '''
     rho = _rho_fn(net, N, dense_max_n, optimize,
-                  ask_before_contract=ask_before_contract, progbar=progbar)
+                  ask_before_contract=ask_before_contract, progbar=progbar,
+                  subsets=subsets)
     return lambda nodes: entropy_from_rho(rho(nodes))
 
 
@@ -251,7 +338,7 @@ def _site_entropy(rho_ab: np.ndarray, pos: int, base: float = 2) -> float:
 
 def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
                                  full: bool = False, optimize=None,
-                                 dense_max_n: int = 27, ask_before_contract: bool = False, progbar: bool = False) -> dict[tuple[int, int], float]:
+                                 dense_max_n: int | str = "auto", ask_before_contract: bool = False, progbar: bool = False) -> dict[tuple[int, int], float]:
     r'''
     Mutual information for each edge of G (or each node pair if `full=True`).
 
@@ -259,9 +346,9 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
     obtained by tracing them ($\rho_a = \mathrm{Tr}_b\,\rho_{ab}$), which costs nothing. This
     removes the N single-node contractions entirely -- see _site_entropy.
 
-    Contracts the state ONCE and reuses it for every reduced density matrix when
-    $N \le$ `dense_max_n` (far faster); for larger N falls back to per-RDM network
-    contraction. See _rho_fn.
+    Either contracts the state ONCE and traces every reduced density matrix from
+    it, or contracts each one from the network, whichever `dense_max_n` picks
+    (by default the cheaper by contraction cost). See _rho_fn.
 
     Args:
         net (qtn.TensorNetwork): network for $|\Psi\rangle$ (see network.partial_trace).
@@ -271,10 +358,11 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
             links are skipped; see network.adjacent_pairs).
         optimize (str or cotengra optimizer): contraction path for the
             large-N path (default: get_path_optimizer()).
-        dense_max_n (int): contract the dense $2^N$ state once up to this N
-            (default 27). Capped by memory: the dense state has $2^N$ entries
-            (float64, or complex128 with holonomies); beyond it the network
-            path is cheap on low-treewidth graphs.
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print each contraction tree and wait for
             Enter before contracting (network path only; default False).
         progbar (bool): print status messages and a contraction progress bar
@@ -291,16 +379,18 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
     Caveats:
         - `G` must be the graph `net` was built from (same nodes $0,\dots,N-1$); it is
           not validated against the network.
-        - At the default `dense_max_n = 27` the dense state alone is 1 GiB (2 GiB
-          complex), plus contraction intermediates; lower it on small machines
-          (`dense_max_n=0` forces the network path).
+        - "auto" allows the dense path up to $N = 27$, where the state alone is
+          1 GiB (2 GiB complex), plus intermediates; pass a smaller integer
+          `dense_max_n` on small machines (`dense_max_n=0` forces the network
+          path).
         - A node on no probed pair (all its links self-loops) costs one extra
           single-node RDM (a full contraction on the network path).
     '''
     N = G.number_of_nodes()
     probed = adjacent_pairs(G, full=full)
     rho = _rho_fn(net, N, dense_max_n, optimize,
-                  ask_before_contract=ask_before_contract, progbar=progbar)
+                  ask_before_contract=ask_before_contract, progbar=progbar,
+                  subsets=probed)
 
     ent1, ent2 = {}, {}
     for e in probed:
@@ -320,7 +410,7 @@ def mutual_information_structure(net: qtn.TensorNetwork, G: nx.Graph,
 
 
 def mi_from_graph(G: nx.Graph, full: bool = False, optimize=None,
-                  dense_max_n: int = 27, ask_before_contract: bool = False, progbar: bool = False, simplify: bool = False) -> dict[tuple[int, int], float]:
+                  dense_max_n: int | str = "auto", ask_before_contract: bool = False, progbar: bool = False, simplify: bool = False) -> dict[tuple[int, int], float]:
     r'''
     Mutual-information structure of the FLAT state ($j=1/2$, trivial holonomy)
     on the graph G. Convenience wrapper: builds the network and calls
@@ -332,7 +422,7 @@ def mi_from_graph(G: nx.Graph, full: bool = False, optimize=None,
         full (bool): if True, MI for all node pairs; else for every pair of
             distinct adjacent nodes (see mutual_information_structure).
         optimize (str or cotengra optimizer): see mutual_information_structure.
-        dense_max_n (int): see mutual_information_structure.
+        dense_max_n (int or "auto"): see mutual_information_structure.
         ask_before_contract (bool): print each contraction tree and wait for
             Enter before contracting (network path only; default False).
         progbar (bool): print status messages and a contraction progress bar
@@ -351,8 +441,7 @@ def mi_from_graph(G: nx.Graph, full: bool = False, optimize=None,
     Caveats:
         - Always the flat state: for holonomies build the network with
           holonomy_network and call mutual_information_structure.
-        - See mutual_information_structure for the memory of the default
-          `dense_max_n = 27`.
+        - See mutual_information_structure for the memory of the dense path.
     '''
     net = flat_network(G, simplify=simplify)
     return mutual_information_structure(net, G, full=full, optimize=optimize,

@@ -1631,6 +1631,75 @@ def test_disconnected_graphs():
     assert max(abs(mh[e] - mc[e]) for e in mh) < 1e-10
 
 
+def test_rho_from_state_node_order_and_boundary_legs():
+    """The node-ordered dense trace equals an explicit einsum, for a state with
+    shuffled index order and an open boundary leg (traced)."""
+    import quimb.tensor as qtn
+    rng = np.random.default_rng(7)
+    inds = ['k3', 'm1_4', 'k0', 'k10', 'k2', 'k1']          # unsorted on purpose
+    shape = (2, 3, 2, 2, 2, 2)
+    data = rng.normal(size=shape) + 1j * rng.normal(size=shape)
+    psi = qtn.Tensor(data / np.linalg.norm(data), inds=inds)
+    # Explicit reference: move the qubits to node order, boundary leg last.
+    order = ['k0', 'k1', 'k2', 'k3', 'k10', 'm1_4']
+    A = psi.transpose(*order).data
+    letters = 'abcde'
+    for keep in ([0], [10], [1, 3], [0, 2, 10], [3, 10]):
+        pos = [[0, 1, 2, 3, 10].index(k) for k in keep]
+        ket = ''.join(letters[i] if i not in pos else letters[i].upper() for i in range(5)) + 'z'
+        bra = ''.join(letters[i] if i not in pos else 'VWXYZ'[i] for i in range(5)) + 'z'
+        out = ''.join(letters[i].upper() for i in pos) + ''.join('VWXYZ'[i] for i in pos)
+        ref = np.einsum(f'{ket},{bra}->{out}', A, A.conj()).reshape(2 ** len(keep), -1)
+        assert np.allclose(sn.rho_from_state(psi, keep), ref, atol=1e-13)
+
+
+def test_auto_strategy():
+    """dense_max_n="auto": the choice rule, path reuse, agreement with both
+    strategies, and the plain/symmetric/RDM/geometry entry points."""
+    import importlib
+    E = importlib.import_module("spinnet.entropy")
+    k5 = sn.k5()
+    # N <= AUTO_DENSE_MIN_N: dense, no estimate; N > AUTO_DENSE_MAX_N: network.
+    assert E._choose_dense(sn.flat_network(k5), 5, list(k5.edges()), None) == (True, {})
+    w14 = sn.wreath(14)                                   # N = 28
+    assert E._choose_dense(sn.flat_network(w14), 28, list(w14.edges()), None) == (False, {})
+    # In between: low-treewidth W(11,2) goes to the network path (with a
+    # reusable path per requested pair, none for a custom optimizer); the
+    # torus T(5,5) to the dense one. Greedy trees are deterministic.
+    G = sn.wreath(11)                                     # N = 22
+    net = sn.flat_network(G)
+    pairs = [tuple(sorted(e)) for e in G.edges()]
+    dense, paths = E._choose_dense(net, 22, pairs, None)
+    assert not dense and set(paths) == set(pairs)
+    assert E._choose_dense(net, 22, pairs, 'greedy') == (False, {})
+    assert E._choose_dense(net, 22, None, None) == (True, {})   # no subsets: old rule
+    t55 = sn.torus(5, 5)
+    assert E._choose_dense(sn.flat_network(t55), 25, list(t55.edges()), None)[0]
+    try:
+        sn.mutual_information_structure(net, G, dense_max_n="fast")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("an unknown dense_max_n string must raise")
+    # Same numbers whichever strategy runs.
+    mi_auto = sn.mutual_information_structure(net, G)
+    mi_net = sn.mutual_information_structure(net, G, dense_max_n=0)
+    mi_dense = sn.mutual_information_structure(net, G, dense_max_n=10**9)
+    assert max(abs(mi_auto[e] - mi_dense[e]) for e in mi_dense) < 1e-10
+    assert max(abs(mi_net[e] - mi_dense[e]) for e in mi_dense) < 1e-10
+    mi_sym = sn.mutual_information_structure_symmetric(net, G)
+    assert max(abs(mi_sym[e] - mi_dense[e]) for e in mi_dense) < 1e-10
+    conc = sn.concurrence_structure(net, G)
+    conc_d = sn.concurrence_structure(net, G, dense_max_n=10**9)
+    assert max(abs(conc[e] - conc_d[e]) for e in conc) < 1e-10
+    rd = sn.rdm_structure(net, G)
+    rd_d = sn.rdm_structure(net, G, dense_max_n=10**9)
+    assert max(np.abs(rd[k] - rd_d[k]).max() for k in rd) < 1e-10
+    ng = sn.node_geometry_structure(net, G)
+    ng_d = sn.node_geometry_structure(net, G, dense_max_n=10**9)
+    assert all(np.allclose(ng[v]["Q"], ng_d[v]["Q"], atol=1e-10) for v in ng)
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items())
              if name.startswith("test_") and callable(fn)]

@@ -643,13 +643,70 @@ def rho_from_state(psi: qtn.Tensor, keep: list[int]) -> np.ndarray:
         - Every outer index not kept, including open boundary legs, is traced.
         - Each call costs $O(2^N)$ on the dense state; the result is dense, so
           keep k small.
+        - Each call also copies the state into node order. For many RDMs of one
+          state, `entropy._rho_fn` does that once (`_sorted_state`) and traces
+          each RDM with `_rho_from_sorted`.
     '''
-    keep = sorted(keep)
-    row = [f'k{i}' for i in keep]
-    col = [f'k{i}_b' for i in keep]
-    bra = psi.conj().reindex({f'k{i}': f'k{i}_b' for i in keep})
-    rho = (psi & bra).contract(output_inds=row + col)
-    return rho.to_dense(row, col)
+    return _rho_from_sorted(*_sorted_state(psi), keep)
+
+
+def _sorted_state(psi: qtn.Tensor) -> tuple:
+    r'''
+    Copy a dense state into node order, for tracing many RDMs from it.
+
+    Args:
+        psi (qtn.Tensor): dense state from contract_state, with open indices
+            `k0..k{N-1}` and possibly open boundary legs.
+
+    Returns:
+        tuple: `(S, dims, pos)`. `S` is the state as a flat array, C-ordered over
+            the qubit indices in node order followed by every other open index;
+            `dims` lists the qubit dimensions in that order, then the product of
+            the other dimensions; `pos` maps a node label to its position in
+            `dims`.
+    '''
+    qubits = sorted((ix for ix in psi.inds if re.fullmatch(r'k\d+', ix)),
+                    key=index_sort_key)
+    rest = [ix for ix in psi.inds if ix not in qubits]
+    data = psi.transpose(*qubits, *rest).data
+    dims = [psi.ind_size(ix) for ix in qubits]
+    dims.append(int(np.prod([psi.ind_size(ix) for ix in rest], dtype=np.int64)))
+    pos = {int(ix[1:]): i for i, ix in enumerate(qubits)}
+    return np.ascontiguousarray(data).reshape(-1), dims, pos
+
+
+def _rho_from_sorted(S: np.ndarray, dims: list[int], pos: dict,
+                     keep: list[int]) -> np.ndarray:
+    r'''
+    Reduced density matrix of `keep` from a node-ordered state (`_sorted_state`).
+
+    The state is viewed, without copying, as blocks of traced qubits around the
+    kept ones, and the traced blocks are summed with one tensordot. This is
+    several times faster than contracting the unordered quimb tensor.
+
+    Args:
+        S (np.ndarray): flat state from `_sorted_state`.
+        dims (list[int]): dimensions from `_sorted_state`.
+        pos (dict): node label -> position, from `_sorted_state`.
+        keep (list[int]): node labels to keep (order ignored).
+
+    Returns:
+        np.ndarray: reduced density matrix, rows ordered by sorted node label
+            (lowest = most significant), as rho_from_state.
+    '''
+    shape, traced, prev = [], [], 0
+    for p in sorted(pos[v] for v in keep):
+        traced.append(len(shape))
+        shape.append(int(np.prod(dims[prev:p], dtype=np.int64)))
+        shape.append(dims[p])
+        prev = p + 1
+    traced.append(len(shape))
+    shape.append(int(np.prod(dims[prev:], dtype=np.int64)))
+    V = S.reshape(shape)
+    rho = np.tensordot(V, V.conj() if np.iscomplexobj(V) else V,
+                       axes=(traced, traced))
+    d = int(np.prod([dims[pos[v]] for v in keep], dtype=np.int64))
+    return rho.reshape(d, d)
 
 
 def reduce_rho(rho: np.ndarray, keep_positions: list[int],
@@ -738,6 +795,38 @@ def get_state_tensor(network: qtn.TensorNetwork, normalize: bool = True) -> np.n
     return state
 
 
+def _doubled_network(net: qtn.TensorNetwork, keep: list[int],
+                     keep_boundary: list[int] = None) -> tuple:
+    r'''
+    The ket-bra network whose contraction is the RDM of `keep` (see
+    partial_trace, which uses it, as does the cost estimate of
+    `entropy._rho_fn`; both must see the same network for a contraction path
+    to be reusable).
+
+    Args:
+        net (qtn.TensorNetwork): network for $|\Psi\rangle$.
+        keep (list[int]): kept node indices.
+        keep_boundary (list[int]): kept boundary-link indices `m{i}_4`.
+
+    Returns:
+        tuple: `(tn, row, col)`: the doubled network and its open row and
+            column indices; the output indices are `row + col`.
+    '''
+    keep = sorted(keep)
+    keep_b = sorted(keep_boundary) if keep_boundary else []
+    bra = net.conj()
+    # Rename the bra's inner bonds so its internal structure does not contract
+    # against the ket's; only shared *outer* (traced) legs remain to be summed.
+    bra = bra.reindex({ix: ix + '_b' for ix in net.inner_inds()})
+    # Kept legs get a distinct open index on the bra; traced legs keep the shared name.
+    remap = {f'k{i}': f'k{i}_b' for i in keep}
+    remap.update({f'm{i}_4': f'm{i}_4_b' for i in keep_b})
+    bra = bra.reindex(remap)
+    row = [f'k{i}' for i in keep] + [f'm{i}_4' for i in keep_b]
+    col = [f'k{i}_b' for i in keep] + [f'm{i}_4_b' for i in keep_b]
+    return net & bra, row, col
+
+
 def partial_trace(net: qtn.TensorNetwork, keep: list[int],
                   keep_boundary: list[int] = None, optimize=None,
                   ask_before_contract: bool = False, progbar: bool = False,
@@ -757,8 +846,10 @@ def partial_trace(net: qtn.TensorNetwork, keep: list[int],
             (and `m{i}_4` for any open boundary links).
         keep (list[int]): node indices whose intertwiner (qubit) index is kept.
         keep_boundary (list[int]): open boundary-link indices `m{i}_4` to keep (if any).
-        optimize (str or cotengra optimizer): contraction path
-            (default: get_path_optimizer()).
+        optimize (str, cotengra optimizer or path): contraction path
+            (default: get_path_optimizer()); an explicit path (a sequence of
+            index pairs, e.g. `tree.get_path()` of a tree for the same
+            network) is used as given.
         ask_before_contract (bool): print the contraction tree
             (`tree.describe(info='full')`) and wait for Enter before
             contracting (default False).
@@ -793,22 +884,7 @@ def partial_trace(net: qtn.TensorNetwork, keep: list[int],
     '''
     if optimize is None:
         optimize = get_path_optimizer()
-    keep = sorted(keep)
-    keep_b = sorted(keep_boundary) if keep_boundary else []
-
-    bra = net.conj()
-    # Rename the bra's inner bonds so its internal structure does not contract
-    # against the ket's; only shared *outer* (traced) legs remain to be summed.
-    bra = bra.reindex({ix: ix + '_b' for ix in net.inner_inds()})
-    # Kept legs get a distinct open index on the bra; traced legs keep the shared name.
-    remap = {f'k{i}': f'k{i}_b' for i in keep}
-    remap.update({f'm{i}_4': f'm{i}_4_b' for i in keep_b})
-    bra = bra.reindex(remap)
-
-    row = [f'k{i}' for i in keep] + [f'm{i}_4' for i in keep_b]
-    col = [f'k{i}_b' for i in keep] + [f'm{i}_4_b' for i in keep_b]
-
-    tn = net & bra
+    tn, row, col = _doubled_network(net, keep, keep_boundary)
     out = tuple(row) + tuple(col)
 
     if progbar:

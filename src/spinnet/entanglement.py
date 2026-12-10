@@ -18,7 +18,7 @@ the MI API:
 with the same options, the same pairs and keys (`network.adjacent_pairs`:
 adjacent pairs once each, as `G.edges()` yields them, or all pairs with
 `full=True`), multigraph support and contraction strategy (`entropy._rho_fn`:
-dense state below `dense_max_n`, per-RDM network contraction above).
+dense state or per-RDM network contraction, chosen by `dense_max_n`).
 
 The concurrence is invariant under local unitaries (for $u \in U(2)$,
 $\sigma_y u^* \sigma_y = \det(u)^* u$), so the orbit reduction of the `*_symmetric`
@@ -170,7 +170,7 @@ def concurrence(net: qtn.TensorNetwork, a: int, b: int, optimize=None,
 
 def pair_structure(net: qtn.TensorNetwork, G: nx.Graph,
                    quantity: Callable[[np.ndarray], float], full: bool = False,
-                   symmetric: bool = False, optimize=None, dense_max_n: int = 27,
+                   symmetric: bool = False, optimize=None, dense_max_n: int | str = "auto",
                    ask_before_contract: bool = False, progbar: bool = False
                    ) -> dict[tuple[int, int], float]:
     r'''
@@ -180,7 +180,7 @@ def pair_structure(net: qtn.TensorNetwork, G: nx.Graph,
     adjacent nodes once, oriented as `G.edges()` first yields it, or every node
     pair with `full=True` (`network.adjacent_pairs`). Each pair's reduced density
     matrix is obtained with the strategy of `entropy._rho_fn` (dense state once
-    below `dense_max_n`, per-RDM network contraction above), normalised to unit
+    or per-RDM network contraction, chosen by `dense_max_n`), normalised to unit
     trace and ordered with the LOWER node label first, and passed to `quantity`.
 
     Args:
@@ -200,8 +200,11 @@ def pair_structure(net: qtn.TensorNetwork, G: nx.Graph,
             for expectation values of fixed operators.
         optimize (str or cotengra optimizer): contraction path (default:
             get_path_optimizer()).
-        dense_max_n (int): contract the dense state once if `N <= dense_max_n`,
-            otherwise one network contraction per pair RDM (default 27).
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction cost and ask first
             (default False).
         progbar (bool): show a progress bar during the contraction (default
@@ -223,13 +226,23 @@ def pair_structure(net: qtn.TensorNetwork, G: nx.Graph,
         - symmetric=True is wrong for quantities that are not invariant under
           the leg-relabelling local unitaries, and in general with holonomies
           (only a UserWarning is issued).
-        - Below `dense_max_n` the full $2^N$ state is held in memory (2 GiB at
-          $N = 27$); lower `dense_max_n` on small machines.
+        - On the dense path the full $2^N$ state is held in memory ("auto"
+          allows it up to $N = 27$: 1 GiB, 2 GiB complex); pass a smaller
+          integer `dense_max_n` on small machines.
     '''
     N = G.number_of_nodes()
     probed = adjacent_pairs(G, full=full)
+    canon = [_canon(e) for e in probed]
+    if symmetric:
+        _warn_if_holonomies(net)
+        generators, _ = _autgrp(G)
+        rep = pair_orbit_reps(canon, generators)
+        subsets = sorted(set(rep.values()))
+    else:
+        subsets = canon
     rho = _rho_fn(net, N, dense_max_n, optimize,
-                  ask_before_contract=ask_before_contract, progbar=progbar)
+                  ask_before_contract=ask_before_contract, progbar=progbar,
+                  subsets=subsets)
 
     def value(pair):
         r = rho(list(pair))                      # rows ordered by sorted node index
@@ -237,12 +250,8 @@ def pair_structure(net: qtn.TensorNetwork, G: nx.Graph,
         return float(q) if np.ndim(q) == 0 and not isinstance(q, dict) else q
 
     if not symmetric:
-        return {e: value(_canon(e)) for e in probed}
+        return {e: value(c) for e, c in zip(probed, canon)}
 
-    _warn_if_holonomies(net)
-    generators, _ = _autgrp(G)
-    canon = [_canon(e) for e in probed]
-    rep = pair_orbit_reps(canon, generators)
     computed: dict[tuple[int, int], float] = {}
     out = {}
     for e, c in zip(probed, canon):
@@ -254,7 +263,7 @@ def pair_structure(net: qtn.TensorNetwork, G: nx.Graph,
 
 
 def concurrence_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
-                          optimize=None, dense_max_n: int = 27,
+                          optimize=None, dense_max_n: int | str = "auto",
                           ask_before_contract: bool = False, progbar: bool = False
                           ) -> dict[tuple[int, int], float]:
     r'''
@@ -268,8 +277,11 @@ def concurrence_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = Fals
             adjacent nodes, once (network.adjacent_pairs). Default False.
         optimize (str or cotengra optimizer): contraction path (default:
             get_path_optimizer()).
-        dense_max_n (int): contract the dense state once if `N <= dense_max_n`,
-            otherwise one network contraction per pair RDM (default 27).
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction cost and ask first
             (default False).
         progbar (bool): show a progress bar during the contraction (default
@@ -289,7 +301,7 @@ def concurrence_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = Fals
 
 def concurrence_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
                                     full: bool = False, optimize=None,
-                                    dense_max_n: int = 27,
+                                    dense_max_n: int | str = "auto",
                                     ask_before_contract: bool = False,
                                     progbar: bool = False
                                     ) -> dict[tuple[int, int], float]:
@@ -306,8 +318,11 @@ def concurrence_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
             adjacent nodes, once (network.adjacent_pairs). Default False.
         optimize (str or cotengra optimizer): contraction path (default:
             get_path_optimizer()).
-        dense_max_n (int): contract the dense state once if `N <= dense_max_n`,
-            otherwise one network contraction per pair-orbit RDM (default 27).
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction cost and ask first
             (default False).
         progbar (bool): show a progress bar during the contraction (default
@@ -323,8 +338,9 @@ def concurrence_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
     Caveats:
         - Valid for the flat state only: with holonomies (even a uniform one)
           the result is wrong in general; a UserWarning is issued.
-        - Below dense_max_n the dense state is contracted anyway, so the
-          orbit reduction then saves only the cheap traces, not contractions.
+        - On the dense path the state is contracted anyway, so the orbit
+          reduction then saves only traces, not contractions ("auto" accounts
+          for this: with few orbits it favours the network path).
     '''
     return pair_structure(net, G, concurrence_from_rho, full=full, symmetric=True,
                           optimize=optimize, dense_max_n=dense_max_n,
@@ -332,7 +348,7 @@ def concurrence_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
 
 
 def concurrence_from_graph(G: nx.Graph, full: bool = False, optimize=None,
-                           dense_max_n: int = 27, ask_before_contract: bool = False,
+                           dense_max_n: int | str = "auto", ask_before_contract: bool = False,
                            progbar: bool = False, simplify: bool = False
                            ) -> dict[tuple[int, int], float]:
     '''
@@ -345,8 +361,11 @@ def concurrence_from_graph(G: nx.Graph, full: bool = False, optimize=None,
         full (bool): all node pairs instead of adjacent pairs (default False).
         optimize (str or cotengra optimizer): contraction path (default:
             get_path_optimizer()).
-        dense_max_n (int): contract the dense state once if `N <= dense_max_n`,
-            otherwise one network contraction per pair RDM (default 27).
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction cost and ask first
             (default False).
         progbar (bool): show a progress bar during the contraction (default
@@ -369,7 +388,7 @@ def concurrence_from_graph(G: nx.Graph, full: bool = False, optimize=None,
 
 
 def concurrence_from_graph_symmetric(G: nx.Graph, full: bool = False, optimize=None,
-                                     dense_max_n: int = 27,
+                                     dense_max_n: int | str = "auto",
                                      ask_before_contract: bool = False,
                                      progbar: bool = False, simplify: bool = False
                                      ) -> dict[tuple[int, int], float]:
@@ -383,8 +402,11 @@ def concurrence_from_graph_symmetric(G: nx.Graph, full: bool = False, optimize=N
         full (bool): all node pairs instead of adjacent pairs (default False).
         optimize (str or cotengra optimizer): contraction path (default:
             get_path_optimizer()).
-        dense_max_n (int): contract the dense state once if `N <= dense_max_n`,
-            otherwise one network contraction per pair-orbit RDM (default 27).
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction cost and ask first
             (default False).
         progbar (bool): show a progress bar during the contraction (default
@@ -933,7 +955,7 @@ def _check_regions(regions, N: int) -> list[list[int]]:
 
 def region_structure(net: qtn.TensorNetwork, G: nx.Graph, regions: list[list[int]],
                      quantity="log_negativity", entropies: bool = True,
-                     max_sites: int = 12, optimize=None, dense_max_n: int = 27,
+                     max_sites: int = 12, optimize=None, dense_max_n: int | str = "auto",
                      ask_before_contract: bool = False, progbar: bool = False
                      ) -> tuple[dict[tuple[int, int], float], dict[int, float]]:
     r'''
@@ -942,9 +964,9 @@ def region_structure(net: qtn.TensorNetwork, G: nx.Graph, regions: list[list[int
     network traced out), and optionally the entanglement entropy $S(R_i)$ of each
     region with everything else.
 
-    Strategy as in the other `*_structure` functions (`entropy._rho_fn`): for
-    `N <= dense_max_n` the state is contracted once and every RDM traced from it;
-    above, each RDM of $R_i\cup R_j$ is contracted directly from the network. The
+    Strategy as in the other `*_structure` functions (`entropy._rho_fn`): either
+    the state is contracted once and every RDM traced from it, or each RDM of
+    $R_i\cup R_j$ is contracted directly from the network. The
     RDM of $R_i\cup R_j$ is a dense $2^n\times 2^n$ matrix, $n = |R_i| + |R_j|$, so $n$ is
     capped by `max_sites` (12: $4096\times 4096$, 256 MB).
 
@@ -968,8 +990,11 @@ def region_structure(net: qtn.TensorNetwork, G: nx.Graph, regions: list[list[int
             $\min(|R_i|, N - |R_i|)$ for entropies) allowed (default 12).
         optimize (str or cotengra optimizer): contraction path (default:
             get_path_optimizer()).
-        dense_max_n (int): contract the dense state once if `N <= dense_max_n`,
-            otherwise one network contraction per RDM (default 27).
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction cost and ask first
             (default False).
         progbar (bool): show a progress bar during the contraction (default
@@ -992,8 +1017,8 @@ def region_structure(net: qtn.TensorNetwork, G: nx.Graph, regions: list[list[int
           single nodes ($2\times 2$); `"concurrence_bound"` is only a lower bound.
         - A callable `quantity` must return a scalar (the result is cast to
           float).
-        - Below `dense_max_n` the full $2^N$ state is held in memory regardless of
-          the region sizes (2 GiB at $N = 27$).
+        - On the dense path the full $2^N$ state is held in memory regardless
+          of the region sizes (up to 2 GiB at $N = 27$).
     '''
     N = G.number_of_nodes()
     regions = _check_regions(regions, N)
@@ -1014,8 +1039,14 @@ def region_structure(net: qtn.TensorNetwork, G: nx.Graph, regions: list[list[int
         if big:
             raise ValueError(f"region {big[0]} and its complement both exceed "
                              f"max_sites={max_sites}; pass entropies=False")
+    subsets = [sorted(regions[i] + regions[j])
+               for i in range(len(regions)) for j in range(i + 1, len(regions))]
+    if entropies:
+        subsets += [R if len(R) <= N - len(R) else [v for v in range(N) if v not in R]
+                    for R in regions]
     rho = _rho_fn(net, N, dense_max_n, optimize,
-                  ask_before_contract=ask_before_contract, progbar=progbar)
+                  ask_before_contract=ask_before_contract, progbar=progbar,
+                  subsets=[s for s in subsets if s])
     values = {}
     for i in range(len(regions)):
         for j in range(i + 1, len(regions)):
@@ -1034,7 +1065,7 @@ def region_structure(net: qtn.TensorNetwork, G: nx.Graph, regions: list[list[int
 
 def region_structure_from_graph(G: nx.Graph, regions: list[list[int]],
                                 quantity="log_negativity", entropies: bool = True,
-                                max_sites: int = 12, optimize=None, dense_max_n: int = 27,
+                                max_sites: int = 12, optimize=None, dense_max_n: int | str = "auto",
                                 ask_before_contract: bool = False, progbar: bool = False,
                                 simplify: bool = False
                                 ) -> tuple[dict[tuple[int, int], float], dict[int, float]]:
@@ -1056,8 +1087,11 @@ def region_structure_from_graph(G: nx.Graph, regions: list[list[int]],
             $\min(|R_i|, N - |R_i|)$ for entropies) allowed (default 12).
         optimize (str or cotengra optimizer): contraction path (default:
             get_path_optimizer()).
-        dense_max_n (int): contract the dense state once if `N <= dense_max_n`,
-            otherwise one network contraction per RDM (default 27).
+        dense_max_n (int or "auto"): RDM strategy (see `entropy._rho_fn`):
+            "auto" (default) picks the dense state or one network
+            contraction per RDM from their contraction costs; an integer
+            uses the dense state exactly when $N$ is at most `dense_max_n`
+            (0 forces the network path).
         ask_before_contract (bool): print the contraction cost and ask first
             (default False).
         progbar (bool): show a progress bar during the contraction (default

@@ -11,6 +11,9 @@ For each graph family and size it times the edge MI structure (and, with
   network+sym  as `network`, but one RDM per pair orbit of Aut(G)
              (mutual_information_structure_symmetric, dense_max_n=0);
   dense+sym  as `dense`, one RDM per pair orbit;
+  auto       the library default (mutual_information_structure,
+             dense_max_n="auto"): dense or network, picked per graph from
+             contraction costs, including the time of that estimate;
 
 and records the number of RDM contractions each one performs, the greedy
 contraction width log2(largest intermediate) of one edge RDM of the doubled
@@ -42,6 +45,8 @@ reference: all methods must agree to 1e-10 bits or the run aborts.
 
     python benchmarks/bench_scaling.py --profile quick
     python benchmarks/bench_scaling.py --profile full --resume   # after a crash
+    python benchmarks/bench_scaling.py --profile long --resume --methods dense dense+sym auto
+        # rerun only these methods on the existing records (after a change to them)
     python benchmarks/bench_scaling.py --profile full --out benchmarks/results
 """
 
@@ -60,6 +65,7 @@ import networkx as nx
 import numpy as np
 
 import spinnet as sn
+from spinnet.entropy import AUTO_DENSE_MAX_N
 from spinnet.symmetry import _autgrp, pair_orbit_reps
 
 PROFILES = {
@@ -124,7 +130,7 @@ PROFILES = {
 # Orbit-reduced variants run first: their time per contraction predicts the
 # plain scan (same RDMs, more of them), which is skipped when the prediction
 # exceeds the budget instead of being discovered the hard way.
-METHODS = ["dense+sym", "network+sym", "dense", "network"]
+METHODS = ["dense+sym", "network+sym", "dense", "network", "auto"]
 
 
 def family_graph(family: str, n: int, seed: int = 1) -> nx.Graph:
@@ -204,7 +210,7 @@ class Worker:
 def run_method(method: str, G: nx.Graph, full: bool, dense_cap: int):
     net = sn.flat_network(G)
     dense = method.startswith("dense")
-    dmn = dense_cap if dense else 0
+    dmn = "auto" if method == "auto" else (dense_cap if dense else 0)
     fn = (sn.mutual_information_structure_symmetric if method.endswith("+sym")
           else sn.mutual_information_structure)
     t0 = time.perf_counter()
@@ -259,6 +265,9 @@ def main() -> int:
     ap.add_argument("--families", nargs="*", help="subset of families to run")
     ap.add_argument("--resume", action="store_true",
                     help="keep the records already in the output file, run the rest")
+    ap.add_argument("--methods", nargs="*", choices=METHODS,
+                    help="with --resume: rerun these methods on the existing records "
+                         "(replacing their results) and run only them on new ones")
     args = ap.parse_args()
     prof = PROFILES[args.profile]
     os.makedirs(args.out, exist_ok=True)
@@ -283,31 +292,47 @@ def main() -> int:
                 for seed in seeds:
                     G = family_graph(fam, n, seed or 1)
                     N = G.number_of_nodes()
-                    if (fam, N, seed, mode) in done:
-                        old = done[(fam, N, seed, mode)]
-                        exceeded |= {m for m, t in old["times"].items() if t > prof["budget"]}
+                    rerun = set(args.methods or ())
+                    old = done.get((fam, N, seed, mode))
+                    if old is not None:
+                        kept = [m for m in METHODS if m not in rerun]
+                        exceeded |= {m for m, t in old["times"].items()
+                                     if m in kept and t > prof["budget"]}
                         exceeded |= {m for m, v in old.get("skipped", {}).items()
-                                     if not isinstance(v, str)}   # predicted time
-                        exceeded |= set(old.get("timeouts", {}))
-                        exceeded |= set(old.get("errors", {}))
-                        continue
-                    rec = dict(family=fam, n=n, seed=seed, N=N, mode=mode,
-                               width=contraction_width(G),
-                               vertex_transitive=sn.is_vertex_transitive(G),
-                               edge_transitive=sn.is_edge_transitive(G),
-                               times={}, contractions={}, skipped={},
-                               timeouts={}, errors={}, not_applicable=[])
+                                     if m in kept and not isinstance(v, str)}   # predicted time
+                        exceeded |= {m for m in old.get("timeouts", {}) if m in kept}
+                        exceeded |= {m for m in old.get("errors", {}) if m in kept}
+                        if not rerun:
+                            continue
+                        rec = old
+                        for key in ("times", "contractions", "skipped", "timeouts", "errors"):
+                            rec.setdefault(key, {})
+                            for m in rerun:
+                                rec[key].pop(m, None)
+                        rec["not_applicable"] = [m for m in rec.get("not_applicable", [])
+                                                 if m not in rerun]
+                    else:
+                        rec = dict(family=fam, n=n, seed=seed, N=N, mode=mode,
+                                   width=contraction_width(G),
+                                   vertex_transitive=sn.is_vertex_transitive(G),
+                                   edge_transitive=sn.is_edge_transitive(G),
+                                   times={}, contractions={}, skipped={},
+                                   timeouts={}, errors={}, not_applicable=[])
                     no_aut = not _autgrp(G)[0]
-                    if prof.get("width_cap"):
+                    if prof.get("width_cap") and "width_max" not in rec:
                         rec["width_max"] = max_pair_width(G)
                     ref = None
                     for m in METHODS:
+                        if rerun and m not in rerun:
+                            continue
                         if m in dropped or (m.startswith("dense") and N > prof["dense_cap"]):
                             continue
                         if worker and m.endswith("+sym") and no_aut:
                             rec["not_applicable"].append(m)   # same as the plain scan
                             continue
-                        if (m.startswith("network") and prof.get("width_cap")
+                        forced_network = m.startswith("network") or (
+                            m == "auto" and N > AUTO_DENSE_MAX_N)
+                        if (forced_network and prof.get("width_cap")
                                 and rec["width_max"] > prof["width_cap"]):
                             rec["skipped"][m] = f"width {rec['width_max']:.0f}"
                             continue
@@ -353,7 +378,8 @@ def main() -> int:
                           + "".join(f"  {m}={e}" for m, e in rec["errors"].items())
                           + "".join(f"  {m} skipped ({why})" for m, why in rec["skipped"].items()),
                           flush=True)
-                    res["records"].append(rec)
+                    if old is None:
+                        res["records"].append(rec)
                     with open(path, "w") as fh:     # keep partial results
                         json.dump(res, fh, indent=1)
                 dropped |= exceeded
