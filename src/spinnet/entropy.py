@@ -28,6 +28,7 @@ AUTO_DENSE_MAX_N = 27       # memory guard: 2^27 amplitudes = 1 GiB (2 GiB compl
 NET_COST_PER_S = 2.0**35.1  # greedy contraction_cost units per second
 NET_S_PER_RDM = 0.01        # per-RDM overhead of a network contraction (s)
 DENSE_S_PER_AMP = 5.1e-9    # dense trace of one RDM, per amplitude (s)
+AUTO_ORDER_SEED = 0         # fixed shuffle of the subsets in the early-stopping estimate
 
 
 def entropy_from_rho(rho: np.ndarray, base: float = 2) -> float:
@@ -176,6 +177,17 @@ def _choose_dense(net: qtn.TensorNetwork, N: int, subsets, optimize) -> tuple[bo
       each RDM; dense $= \mathrm{cost}(\Psi)/$`NET_COST_PER_S` $+ n\,$`DENSE_S_PER_AMP`$\,2^N$
       (contract the state once, then one trace per RDM).
 
+    The dense estimate is computed first (one greedy tree). The subsets are
+    then visited in a fixed shuffled order, and the sum stops as soon as the
+    partial network estimate reaches the dense one: every term is
+    non-negative, so the decision is the same as with the full sum. Finding
+    a path costs about 8 ms per RDM at $N \approx 24$, which is significant next to a
+    dense run of 1–5 s, and the network estimate of a graph where dense wins
+    usually passes the dense one after a fifth of the subsets. Extrapolating
+    from a small sample instead would be wrong too often: the pair costs are
+    heavy-tailed (one pair can carry a third of the total). When network
+    wins, all paths have been found and are reused, so nothing is wasted.
+
     Args:
         net (qtn.TensorNetwork): network for $|\Psi\rangle$.
         N (int): number of nodes.
@@ -198,20 +210,23 @@ def _choose_dense(net: qtn.TensorNetwork, N: int, subsets, optimize) -> tuple[bo
     keys = list(dict.fromkeys(tuple(sorted(s)) for s in subsets))
     if not keys:
         return True, {}
-    paths, cost = {}, 0.0
-    for key in keys:
-        tn, row, col = _doubled_network(net, list(key))
-        tree = tn.contraction_tree(optimize='greedy', output_inds=tuple(row + col))
-        cost += float(tree.contraction_cost())
-        paths[key] = tree.get_path()
-    t_net = cost / NET_COST_PER_S + len(keys) * NET_S_PER_RDM
     outer = net.outer_inds()
     state_tree = net.contraction_tree(optimize='greedy', output_inds=outer)
     amplitudes = float(np.prod([net.ind_size(ix) for ix in outer], dtype=float))
     t_dense = (float(state_tree.contraction_cost()) / NET_COST_PER_S
                + len(keys) * DENSE_S_PER_AMP * amplitudes)
+    t_net = len(keys) * NET_S_PER_RDM          # lower bound, raised term by term
     if t_dense <= t_net:
         return True, {}
+    paths = {}
+    for i in np.random.default_rng(AUTO_ORDER_SEED).permutation(len(keys)):
+        key = keys[i]
+        tn, row, col = _doubled_network(net, list(key))
+        tree = tn.contraction_tree(optimize='greedy', output_inds=tuple(row + col))
+        t_net += float(tree.contraction_cost()) / NET_COST_PER_S
+        if t_dense <= t_net:                   # remaining terms only add
+            return True, {}
+        paths[key] = tree.get_path()
     return False, (paths if optimize is None else {})
 
 

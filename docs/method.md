@@ -57,7 +57,11 @@ The default `dense_max_n="auto"` chooses per call:
   RDM. The constants were fitted to the benchmark
   (`benchmarks/calibrate_auto.py`). The greedy paths found for the estimate
   are reused by the network contractions, so the estimate costs nothing extra
-  when the network path wins. With few RDMs, e.g. one per orbit, the network
+  when the network path wins. The dense estimate is computed first, and the
+  network sum stops as soon as it reaches it (the terms are non-negative, so
+  the decision is that of the full sum); when dense wins, this typically
+  takes a fifth of the paths. Extrapolating from a small sample of pairs
+  would be unreliable, because the pair costs are heavy-tailed. With few RDMs, e.g. one per orbit, the network
   path is favoured, because dense still pays for the whole state.
 
 An integer `dense_max_n` restores the plain rule: dense exactly when

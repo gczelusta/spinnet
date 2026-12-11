@@ -1675,6 +1675,26 @@ def test_auto_strategy():
     assert E._choose_dense(net, 22, None, None) == (True, {})   # no subsets: old rule
     t55 = sn.torus(5, 5)
     assert E._choose_dense(sn.flat_network(t55), 25, list(t55.edges()), None)[0]
+    # Early stopping gives the decision of the full sum: compare with it on
+    # graphs where dense wins after a few pairs, after most, and where it loses.
+    from spinnet.network import _doubled_network
+
+    def full_sum_dense(g):
+        nt, n = sn.flat_network(g), g.number_of_nodes()
+        keys = [tuple(sorted(e)) for e in g.edges()]
+        c = 0.0
+        for k in keys:
+            tn, row, col = _doubled_network(nt, list(k))
+            c += float(tn.contraction_tree('greedy', output_inds=tuple(row + col)).contraction_cost())
+        t_net = c / E.NET_COST_PER_S + len(keys) * E.NET_S_PER_RDM
+        st = float(nt.contraction_tree('greedy', output_inds=nt.outer_inds()).contraction_cost())
+        t_dense = st / E.NET_COST_PER_S + len(keys) * E.DENSE_S_PER_AMP * 2.0**n
+        return t_dense <= t_net
+
+    for g in (t55, G, *(nx.random_regular_graph(4, 22, seed=s) for s in (1, 2))):
+        n = g.number_of_nodes()
+        got = E._choose_dense(sn.flat_network(g), n, list(g.edges()), None)[0]
+        assert got == full_sum_dense(g), (n, got)
     try:
         sn.mutual_information_structure(net, G, dense_max_n="fast")
     except ValueError:
