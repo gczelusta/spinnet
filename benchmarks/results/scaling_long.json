@@ -87,7 +87,7 @@
    "networkx": "3.6.1",
    "pynauty": "2.8.8.1"
   },
-  "date": "2026-12-11T11:52:41+00:00"
+  "date": "2026-12-11T13:23:42+00:00"
  },
  "records": [
   {
@@ -100,11 +100,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 0.013357324000025983,
-    "network+sym": 0.0027785730003415665,
-    "dense": 0.0013322449999577657,
-    "network": 0.027423968000221066,
-    "auto": 0.0012786819997927523
+    "dense+sym": 0.002061877999949502,
+    "network+sym": 0.0026416229993628804,
+    "dense": 0.001256641000509262,
+    "network": 0.027183608999621356,
+    "auto": 0.0012485469997045584
    },
    "contractions": {
     "dense+sym": 2,
@@ -129,11 +129,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 0.0017526609999549692,
-    "network+sym": 0.003406061999612575,
-    "dense": 0.0017875130001812067,
-    "network": 0.049081003000083,
-    "auto": 0.0018205480000688112
+    "dense+sym": 0.0017169490001833765,
+    "network+sym": 0.003169475001413957,
+    "dense": 0.0016350320001947694,
+    "network": 0.04860402100166539,
+    "auto": 0.0016413729990745196
    },
    "contractions": {
     "dense+sym": 2,
@@ -158,11 +158,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 0.0025283949998993194,
-    "network+sym": 0.009330073999990418,
-    "dense": 0.006152224000288697,
-    "network": 0.20121077299972967,
-    "auto": 0.0032189869998546783
+    "dense+sym": 0.0022266449996095616,
+    "network+sym": 0.005838721001055092,
+    "dense": 0.0029190950008342043,
+    "network": 0.1879198640017421,
+    "auto": 0.002980972998557263
    },
    "contractions": {
     "dense+sym": 2,
@@ -187,11 +187,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 0.003059700999983761,
-    "network+sym": 0.011854829000185418,
-    "dense": 0.004971780999767361,
-    "network": 0.3467514730000403,
-    "auto": 0.0043290820003676345
+    "dense+sym": 0.0029969629995321156,
+    "network+sym": 0.018963897999128676,
+    "dense": 0.010042206000434817,
+    "network": 0.279092329001287,
+    "auto": 0.00395875299909676
    },
    "contractions": {
     "dense+sym": 2,
@@ -216,11 +216,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 0.0036298420000093756,
-    "network+sym": 0.011366800999894622,
-    "dense": 0.006575435999820911,
-    "network": 0.3306716300003245,
-    "auto": 0.012884849999863945
+    "dense+sym": 0.013264455999888014,
+    "network+sym": 0.01187818299877108,
+    "dense": 0.006595888999072486,
+    "network": 0.4182959509998909,
+    "auto": 0.007587612999486737
    },
    "contractions": {
     "dense+sym": 2,
@@ -245,11 +245,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 0.004649232999781816,
-    "network+sym": 0.01275501300005999,
-    "dense": 0.015372895999917091,
-    "network": 0.5058646510001381,
-    "auto": 0.01447489800011681
+    "dense+sym": 0.004659161000745371,
+    "network+sym": 0.012982701000510133,
+    "dense": 0.014497121999738738,
+    "network": 0.4128118309999991,
+    "auto": 0.014468479999777628
    },
    "contractions": {
     "dense+sym": 2,
@@ -274,11 +274,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 0.016285659999994095,
-    "network+sym": 0.014452804000029573,
-    "dense": 0.053132463000110874,
-    "network": 0.6204275740001322,
-    "auto": 0.048222160000022996
+    "dense+sym": 0.009079072000531596,
+    "network+sym": 0.014419825000004494,
+    "dense": 0.04894074499861745,
+    "network": 0.5073333799991815,
+    "auto": 0.04852216200015391
    },
    "contractions": {
     "dense+sym": 2,
@@ -303,11 +303,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 0.03077226300001712,
-    "network+sym": 0.01661409200005437,
-    "dense": 0.24973605400009546,
-    "network": 0.6831616139998005,
-    "auto": 0.2502491049999662
+    "dense+sym": 0.031027170000015758,
+    "network+sym": 0.017193098999996437,
+    "dense": 0.2492941630007408,
+    "network": 0.6690063229998486,
+    "auto": 0.31123470999955316
    },
    "contractions": {
     "dense+sym": 2,
@@ -332,11 +332,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 0.10968864999995276,
-    "network+sym": 0.018005568999797106,
-    "dense": 0.9414075409999896,
-    "network": 0.7435609770000156,
-    "auto": 0.8302090329998464
+    "dense+sym": 0.10947713499990641,
+    "network+sym": 0.018171714000345673,
+    "dense": 0.9425705049998214,
+    "network": 0.7698659659999976,
+    "auto": 0.845002645999557
    },
    "contractions": {
     "dense+sym": 2,
@@ -361,11 +361,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 0.3848218339999221,
-    "network+sym": 0.01455118100011532,
-    "dense": 3.8314104440000847,
-    "network": 0.9406597539996255,
-    "auto": 0.998494214999937
+    "dense+sym": 0.38856710999971256,
+    "network+sym": 0.014231933000701247,
+    "dense": 3.869104688999869,
+    "network": 1.51279384100053,
+    "auto": 1.6566450970003643
    },
    "contractions": {
     "dense+sym": 2,
@@ -390,11 +390,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 1.378279571999883,
-    "network+sym": 0.016656923000027746,
-    "dense": 15.969563010000002,
-    "network": 1.0472751259999313,
-    "auto": 1.1858402220000244
+    "dense+sym": 1.6154143389994715,
+    "network+sym": 0.02512893399944005,
+    "dense": 15.77036579200103,
+    "network": 1.061597369998708,
+    "auto": 1.1848653979996016
    },
    "contractions": {
     "dense+sym": 2,
@@ -419,9 +419,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.016746882000006735,
-    "network": 1.2737529430000905,
-    "auto": 1.2851881719998346
+    "network+sym": 0.016588311998930294,
+    "network": 1.3313551880000887,
+    "auto": 1.2626478740003222
    },
    "contractions": {
     "network+sym": 1,
@@ -444,9 +444,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.018241483000110748,
-    "network": 1.410159424000085,
-    "auto": 1.614434904999598
+    "network+sym": 0.018076619000567007,
+    "network": 1.4495502919999126,
+    "auto": 1.4799540919993888
    },
    "contractions": {
     "network+sym": 1,
@@ -469,9 +469,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.035268550000182586,
-    "network": 2.87513991600008,
-    "auto": 3.4653533850000713
+    "network+sym": 0.019389639001019532,
+    "network": 1.6894123790007143,
+    "auto": 1.6599713889991108
    },
    "contractions": {
     "network+sym": 1,
@@ -494,9 +494,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.06621608199975526,
-    "network": 3.0860597579999194,
-    "auto": 1.882188534999841
+    "network+sym": 0.021074632999443565,
+    "network": 2.024586169000031,
+    "auto": 2.0350203039997723
    },
    "contractions": {
     "network+sym": 1,
@@ -519,9 +519,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.02178387699996165,
-    "network": 2.1248046860000613,
-    "auto": 2.403494278999915
+    "network+sym": 0.021670079999239533,
+    "network": 2.3045587850010634,
+    "auto": 2.0991030280001723
    },
    "contractions": {
     "network+sym": 1,
@@ -544,9 +544,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.023554594999950496,
-    "network": 2.769975290000275,
-    "auto": 2.6113006900000073
+    "network+sym": 0.02388973300003272,
+    "network": 2.8512569249996886,
+    "auto": 2.840765876999285
    },
    "contractions": {
     "network+sym": 1,
@@ -569,9 +569,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.024331160000201635,
-    "network": 2.947900319999917,
-    "auto": 2.9636392940001315
+    "network+sym": 0.024296922998473747,
+    "network": 2.904083786999763,
+    "auto": 3.1782053290007752
    },
    "contractions": {
     "network+sym": 1,
@@ -594,9 +594,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.0256187370000589,
-    "network": 3.184097740999732,
-    "auto": 3.713245666000148
+    "network+sym": 0.025611069999285974,
+    "network": 3.33625633200063,
+    "auto": 3.289662971001235
    },
    "contractions": {
     "network+sym": 1,
@@ -619,9 +619,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.028674206000232516,
-    "network": 3.7651514690001022,
-    "auto": 3.553185905999726
+    "network+sym": 0.09200647300167475,
+    "network": 3.544054264000806,
+    "auto": 3.6712391239998396
    },
    "contractions": {
     "network+sym": 1,
@@ -644,9 +644,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.07605524100017647,
-    "network": 3.9657353390002754,
-    "auto": 4.034417724999912
+    "network+sym": 0.030246108999563148,
+    "network": 3.9540323759993043,
+    "auto": 4.006196271999215
    },
    "contractions": {
     "network+sym": 1,
@@ -669,9 +669,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.029023817000052077,
-    "network": 4.182033227999909,
-    "auto": 4.330080296999768
+    "network+sym": 0.04801194199899328,
+    "network": 4.489092134999737,
+    "auto": 4.374448094999025
    },
    "contractions": {
     "network+sym": 1,
@@ -694,9 +694,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.03151884199996857,
-    "network": 4.586671640000077,
-    "auto": 4.779397763999896
+    "network+sym": 0.07703146299900254,
+    "network": 4.643388028998743,
+    "auto": 4.800061291998645
    },
    "contractions": {
     "network+sym": 1,
@@ -719,9 +719,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.031624532000023464,
-    "network": 4.880700887999865,
-    "auto": 5.0682159589996445
+    "network+sym": 0.0322380890011118,
+    "network": 5.078628695999214,
+    "auto": 5.120818802999565
    },
    "contractions": {
     "network+sym": 1,
@@ -744,9 +744,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.03382186699991507,
-    "network": 5.559628275999785,
-    "auto": 5.554658927999753
+    "network+sym": 0.03364288600096188,
+    "network": 5.417381064999063,
+    "auto": 5.599264493999726
    },
    "contractions": {
     "network+sym": 1,
@@ -769,9 +769,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.034458781000012095,
-    "network": 5.725181579000036,
-    "auto": 5.944439375000002
+    "network+sym": 0.03446287000042503,
+    "network": 5.789642449999519,
+    "auto": 5.982639072000893
    },
    "contractions": {
     "network+sym": 1,
@@ -794,9 +794,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.036453092000101606,
-    "network": 6.3403084889996535,
-    "auto": 6.4220509360002325
+    "network+sym": 0.036544894999678945,
+    "network": 6.276602136000292,
+    "auto": 6.455737746000523
    },
    "contractions": {
     "network+sym": 1,
@@ -819,9 +819,9 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "network+sym": 0.036878016000173375,
-    "network": 6.5559090800002195,
-    "auto": 6.820302748999893
+    "network+sym": 0.03669812699990871,
+    "network": 6.644319949999044,
+    "auto": 6.862157296998703
    },
    "contractions": {
     "network+sym": 1,
@@ -844,11 +844,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 0.003264691999902425,
-    "network+sym": 0.007100373999946896,
-    "dense": 0.0029374480000115,
-    "network": 0.1229087490000893,
-    "auto": 0.0029163509998397785
+    "dense+sym": 0.0034091459983756067,
+    "network+sym": 0.0070900199989409884,
+    "dense": 0.002973406000819523,
+    "network": 0.12338352699953248,
+    "auto": 0.0030406730002141558
    },
    "contractions": {
     "dense+sym": 2,
@@ -873,11 +873,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 0.005463390999921103,
-    "network+sym": 0.03467590099990048,
-    "dense": 0.02860182899985375,
-    "network": 0.8232055230000697,
-    "auto": 0.01947350099999312
+    "dense+sym": 0.005391512000642251,
+    "network+sym": 0.0128076119999605,
+    "dense": 0.015605911999955424,
+    "network": 0.7892939349985681,
+    "auto": 0.018336768998779007
    },
    "contractions": {
     "dense+sym": 2,
@@ -902,11 +902,11 @@
    "vertex_transitive": true,
    "edge_transitive": true,
    "times": {
-    "dense+sym": 6.624292635000074,
-    "network+sym": 0.05617575399992347,
-    "dense": 13.792170407999947,
-    "network": 60.856772440999976,
-    "auto": 14.520022466999762
+    "dense+sym": 6.702801447001548,
+    "network+sym": 0.05487923999862687,
+    "dense": 13.675888063000457,
+    "network": 59.41084858800059,
+    "auto": 13.850411407000138
    },
    "contractions": {
     "dense+sym": 2,
@@ -973,11 +973,11 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense+sym": 0.0019770270000663004,
-    "network+sym": 0.013596471000710153,
-    "dense": 0.0016885519999050302,
-    "network": 0.051435387000310584,
-    "auto": 0.0017096319998017862
+    "dense+sym": 0.0019505439995555207,
+    "network+sym": 0.013433283998892875,
+    "dense": 0.0016744259992265143,
+    "network": 0.05132690899881709,
+    "auto": 0.0016705529997125268
    },
    "contractions": {
     "dense+sym": 5,
@@ -1002,11 +1002,11 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense+sym": 0.0019448429993644822,
-    "network+sym": 0.016343442000106734,
-    "dense": 0.0016837859993756865,
-    "network": 0.05226741699971171,
-    "auto": 0.0018004560006374959
+    "dense+sym": 0.001919338999869069,
+    "network+sym": 0.016313287000230048,
+    "dense": 0.0016741330000513699,
+    "network": 0.05209167099928891,
+    "auto": 0.001683104999756324
    },
    "contractions": {
     "dense+sym": 6,
@@ -1031,11 +1031,11 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense+sym": 0.0018852619996323483,
-    "network+sym": 0.014061193000088679,
-    "dense": 0.0017207359996973537,
-    "network": 0.05470732399953704,
-    "auto": 0.0017561519998707809
+    "dense+sym": 0.001851816999987932,
+    "network+sym": 0.014075806000619195,
+    "dense": 0.001681622999967658,
+    "network": 0.07444873500026006,
+    "auto": 0.001719769999908749
    },
    "contractions": {
     "dense+sym": 5,
@@ -1060,11 +1060,11 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense+sym": 0.0019205970002076356,
-    "network+sym": 0.013640593000673107,
-    "dense": 0.0017148070000985172,
-    "network": 0.0528312830001596,
-    "auto": 0.0017388759997629677
+    "dense+sym": 0.001896676998512703,
+    "network+sym": 0.013395230000242009,
+    "dense": 0.0016580880001129117,
+    "network": 0.05210882899882563,
+    "auto": 0.0016615830008959165
    },
    "contractions": {
     "dense+sym": 5,
@@ -1089,11 +1089,11 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense+sym": 0.0019079929998042644,
-    "network+sym": 0.013396035000369011,
-    "dense": 0.001762287000019569,
-    "network": 0.05022590000044147,
-    "auto": 0.0017302690002907184
+    "dense+sym": 0.0022258440003497526,
+    "network+sym": 0.012682611999480287,
+    "dense": 0.0017164660002890741,
+    "network": 0.04937437700027658,
+    "auto": 0.0016323830004694173
    },
    "contractions": {
     "dense+sym": 5,
@@ -1118,11 +1118,11 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense+sym": 0.002597654000055627,
-    "network+sym": 0.05189069199968799,
-    "dense": 0.0030108279997875798,
-    "network": 0.1331054829997811,
-    "auto": 0.0030301779997898848
+    "dense+sym": 0.0025084779990720563,
+    "network+sym": 0.05166488500071864,
+    "dense": 0.0029091340002196375,
+    "network": 0.17369147499994142,
+    "auto": 0.002911403000325663
    },
    "contractions": {
     "dense+sym": 9,
@@ -1147,11 +1147,11 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense+sym": 0.003155174999847077,
-    "network+sym": 0.10719399200024782,
-    "dense": 0.0030051640005694935,
-    "network": 0.13162800699956279,
-    "auto": 0.0029820180006936425
+    "dense+sym": 0.0032305479999195086,
+    "network+sym": 0.10508459999982733,
+    "dense": 0.0030046640004002256,
+    "network": 0.13074666600005003,
+    "auto": 0.0029416039997158805
    },
    "contractions": {
     "dense+sym": 17,
@@ -1176,9 +1176,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.0036125879996689036,
-    "network": 0.13334860100076185,
-    "auto": 0.003038193000065803
+    "dense": 0.003412145999391214,
+    "network": 0.13032293500145897,
+    "auto": 0.0030350670003826963
    },
    "contractions": {
     "dense": 21,
@@ -1204,11 +1204,11 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense+sym": 0.0031210209999699146,
-    "network+sym": 0.027812403999632807,
-    "dense": 0.0021442799998112605,
-    "network": 0.11190488899956108,
-    "auto": 0.0021264900005917298
+    "dense+sym": 0.0032185719992412487,
+    "network+sym": 0.02773523999894678,
+    "dense": 0.00211291100094968,
+    "network": 0.11180053900170606,
+    "auto": 0.002146257000276819
    },
    "contractions": {
     "dense+sym": 8,
@@ -1233,11 +1233,11 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense+sym": 0.002740623999670788,
-    "network+sym": 0.06638092299999698,
-    "dense": 0.002975073999550659,
-    "network": 0.13591412200003106,
-    "auto": 0.0029586820000986336
+    "dense+sym": 0.002719979000175954,
+    "network+sym": 0.06741171900102927,
+    "dense": 0.002934637001089868,
+    "network": 0.1372695769987331,
+    "auto": 0.0029390889994829195
    },
    "contractions": {
     "dense+sym": 11,
@@ -1262,9 +1262,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.0043090330000268295,
-    "network": 0.23431353800060606,
-    "auto": 0.003960643999562308
+    "dense": 0.004569983999317628,
+    "network": 0.234924754999156,
+    "auto": 0.004134086999329156
    },
    "contractions": {
     "dense": 25,
@@ -1290,9 +1290,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.004510974999902828,
-    "network": 0.2048779350006953,
-    "auto": 0.004335204999733833
+    "dense": 0.005292239000482368,
+    "network": 0.2097761109998828,
+    "auto": 0.004237618000843213
    },
    "contractions": {
     "dense": 25,
@@ -1318,9 +1318,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.004281473000446567,
-    "network": 0.11861927599966293,
-    "auto": 0.003897693999533658
+    "dense": 0.004993464999643038,
+    "network": 0.13183297899922763,
+    "auto": 0.002882901999328169
    },
    "contractions": {
     "dense": 25,
@@ -1346,9 +1346,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.004362896000202454,
-    "network": 0.18990009900062432,
-    "auto": 0.004184575000181212
+    "dense": 0.004329756999140955,
+    "network": 0.18870751500071492,
+    "auto": 0.004142838999541709
    },
    "contractions": {
     "dense": 25,
@@ -1374,9 +1374,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.005385393999858934,
-    "network": 0.19984521100013808,
-    "auto": 0.004186761999335431
+    "dense": 0.004368199000964523,
+    "network": 0.19661646900021879,
+    "auto": 0.004306774999349727
    },
    "contractions": {
     "dense": 25,
@@ -1402,9 +1402,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.009206304000144883,
-    "network": 0.5746729209995465,
-    "auto": 0.009227077000105055
+    "dense": 0.008873123000739724,
+    "network": 0.5698821880014293,
+    "auto": 0.009134018000622746
    },
    "contractions": {
     "dense": 29,
@@ -1430,9 +1430,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.008084926000265114,
-    "network": 0.3122854229995937,
-    "auto": 0.00803918400015391
+    "dense": 0.007950822000566404,
+    "network": 0.3121818990002794,
+    "auto": 0.007993721001184895
    },
    "contractions": {
     "dense": 29,
@@ -1458,9 +1458,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.009585273999618948,
-    "network": 0.38556209200032754,
-    "auto": 0.008245832999818958
+    "dense": 0.008213082001020666,
+    "network": 0.34109549099957803,
+    "auto": 0.006981661001191242
    },
    "contractions": {
     "dense": 29,
@@ -1486,9 +1486,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.008333345000210102,
-    "network": 0.3510775320000903,
-    "auto": 0.008232528000007733
+    "dense": 0.009801999000046635,
+    "network": 0.3196267610001087,
+    "auto": 0.007098247000612901
    },
    "contractions": {
     "dense": 29,
@@ -1514,9 +1514,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.008130905000143684,
-    "network": 0.30749967899919284,
-    "auto": 0.007815422999556176
+    "dense": 0.009342193001430132,
+    "network": 0.3086183110008278,
+    "auto": 0.008165503000782337
    },
    "contractions": {
     "dense": 29,
@@ -1542,9 +1542,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.019055033999393345,
-    "network": 0.8393709339998168,
-    "auto": 0.019846548999339575
+    "dense": 0.019114226999590755,
+    "network": 0.918854358000317,
+    "auto": 0.020727879000332905
    },
    "contractions": {
     "dense": 33,
@@ -1570,9 +1570,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.017771038000319095,
-    "network": 0.3499993360001099,
-    "auto": 0.017728118000377435
+    "dense": 0.02745516399954795,
+    "network": 0.38213514399831183,
+    "auto": 0.017921001999638975
    },
    "contractions": {
     "dense": 33,
@@ -1598,9 +1598,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.018639843000528344,
-    "network": 0.6505572819996814,
-    "auto": 0.020089178000489483
+    "dense": 0.018623736999870744,
+    "network": 0.6510943779994705,
+    "auto": 0.020097728998734965
    },
    "contractions": {
     "dense": 33,
@@ -1626,9 +1626,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.02131645000008575,
-    "network": 1.2640859639996052,
-    "auto": 0.024914505000197096
+    "dense": 0.021625560000757105,
+    "network": 1.277049452000938,
+    "auto": 0.025049339999895892
    },
    "contractions": {
     "dense": 33,
@@ -1654,9 +1654,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.019852870000249823,
-    "network": 0.599904400000014,
-    "auto": 0.020957566000106453
+    "dense": 0.0224942810000357,
+    "network": 0.6003640229992016,
+    "auto": 0.020893310000246856
    },
    "contractions": {
     "dense": 33,
@@ -1682,9 +1682,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.058824746999562194,
-    "network": 1.2996450640002877,
-    "auto": 0.0667276590002075
+    "dense": 0.059567870001046686,
+    "network": 1.475199058000726,
+    "auto": 0.07845921900116082
    },
    "contractions": {
     "dense": 37,
@@ -1710,9 +1710,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.05735901200023363,
-    "network": 0.8573299240006236,
-    "auto": 0.06735447500068403
+    "dense": 0.058592454999597976,
+    "network": 0.8813290150010289,
+    "auto": 0.06866065000031085
    },
    "contractions": {
     "dense": 37,
@@ -1738,9 +1738,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.06622978399991553,
-    "network": 0.5315503249994435,
-    "auto": 0.07413934700070968
+    "dense": 0.06813827200130618,
+    "network": 0.5404672249987925,
+    "auto": 0.07542303199988964
    },
    "contractions": {
     "dense": 37,
@@ -1766,9 +1766,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.06364037200000894,
-    "network": 0.8193301199999041,
-    "auto": 0.07231469199996354
+    "dense": 0.06602677199953177,
+    "network": 0.8299854720007716,
+    "auto": 0.0747300279999763
    },
    "contractions": {
     "dense": 37,
@@ -1794,9 +1794,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.06147155600046972,
-    "network": 0.7998637420005252,
-    "auto": 0.0709478910002872
+    "dense": 0.06328155099981814,
+    "network": 0.8110895560002973,
+    "auto": 0.07196566499987966
    },
    "contractions": {
     "dense": 37,
@@ -1822,9 +1822,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.24005774299985205,
-    "network": 1.0964526869993279,
-    "auto": 0.2500627009994787
+    "dense": 0.2831052860001364,
+    "network": 1.0908164369993756,
+    "auto": 0.24984600900097576
    },
    "contractions": {
     "dense": 41,
@@ -1850,9 +1850,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.23097198000050412,
-    "network": 1.1838076419999197,
-    "auto": 0.24050374800026475
+    "dense": 0.23100633200010634,
+    "network": 1.1450865269998758,
+    "auto": 0.2403768679996574
    },
    "contractions": {
     "dense": 41,
@@ -1878,9 +1878,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.22162881800068135,
-    "network": 0.7449079439993511,
-    "auto": 0.22819377099949634
+    "dense": 0.22017844400033937,
+    "network": 0.7543903020014113,
+    "auto": 0.23194403399975272
    },
    "contractions": {
     "dense": 41,
@@ -1906,9 +1906,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.25191182700018544,
-    "network": 2.240026944999954,
-    "auto": 0.25456856599976163
+    "dense": 0.2588444769990019,
+    "network": 2.293362666001485,
+    "auto": 0.2540076189998217
    },
    "contractions": {
     "dense": 41,
@@ -1934,9 +1934,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 0.22498762999930477,
-    "network": 0.6863845019997825,
-    "auto": 0.23286778099918592
+    "dense": 0.22477719800008344,
+    "network": 0.6899366489997192,
+    "auto": 0.23357635300089896
    },
    "contractions": {
     "dense": 41,
@@ -1962,9 +1962,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 1.586092851000103,
-    "network": 34.901560774000245,
-    "auto": 1.9103272659995127
+    "dense": 1.6108136410002771,
+    "network": 34.86884563700005,
+    "auto": 1.6191060210003343
    },
    "contractions": {
     "dense": 45,
@@ -1990,9 +1990,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 1.3852615479991073,
-    "network": 3.9269034319995626,
-    "auto": 1.7160196260001612
+    "dense": 1.3852983669985406,
+    "network": 3.9588333029987552,
+    "auto": 1.7104009590002534
    },
    "contractions": {
     "dense": 45,
@@ -2018,9 +2018,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 1.0187803429998894,
-    "network": 8.363370103999841,
-    "auto": 1.3419815549996201
+    "dense": 1.1123845120000624,
+    "network": 9.683206351999615,
+    "auto": 1.0769231810008932
    },
    "contractions": {
     "dense": 45,
@@ -2046,9 +2046,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 1.3860972920001586,
-    "network": 17.166757005999898,
-    "auto": 1.7723986340006377
+    "dense": 1.4180303609991824,
+    "network": 15.911328488999061,
+    "auto": 1.4559230290014966
    },
    "contractions": {
     "dense": 45,
@@ -2074,9 +2074,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 2.0288390679997974,
-    "network": 16.588936643000125,
-    "auto": 2.3585173840001517
+    "dense": 2.1152176650011825,
+    "network": 16.417273585999283,
+    "auto": 2.1451067570014857
    },
    "contractions": {
     "dense": 45,
@@ -2102,9 +2102,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 4.876247849999345,
-    "network": 9.849483512000006,
-    "auto": 5.242932928999835
+    "dense": 4.769788029998381,
+    "network": 9.70535503300016,
+    "auto": 4.893225821000669
    },
    "contractions": {
     "dense": 49,
@@ -2130,9 +2130,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 5.027573315999689,
-    "network": 35.720235490999585,
-    "auto": 5.30543723000028
+    "dense": 4.940163815001142,
+    "network": 35.02249454599951,
+    "auto": 5.025956317998862
    },
    "contractions": {
     "dense": 49,
@@ -2158,9 +2158,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 4.610574534999614,
-    "network": 2.7489882889994988,
-    "auto": 2.837878506999914
+    "dense": 4.62782136199894,
+    "network": 2.697166574000221,
+    "auto": 2.822614363001776
    },
    "contractions": {
     "dense": 49,
@@ -2186,9 +2186,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 4.510087132999615,
-    "network": 6.446649177999461,
-    "auto": 4.909475913999813
+    "dense": 4.5033135499998025,
+    "network": 6.427767372999369,
+    "auto": 4.772232266001083
    },
    "contractions": {
     "dense": 49,
@@ -2214,9 +2214,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 4.322498312000789,
-    "network": 24.14131373700002,
-    "auto": 4.686571059000016
+    "dense": 4.285380098999667,
+    "network": 23.73547035000047,
+    "auto": 4.409618000001501
    },
    "contractions": {
     "dense": 49,
@@ -2242,8 +2242,8 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 21.57501435100039,
-    "auto": 22.197334839000177
+    "dense": 21.620676845999697,
+    "auto": 21.59332517400071
    },
    "contractions": {
     "dense": 53,
@@ -2270,9 +2270,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 17.13219777299946,
-    "network": 1.0146368149999034,
-    "auto": 1.115760171999682
+    "dense": 17.164434454000002,
+    "network": 1.0153393000000506,
+    "auto": 1.1163310980009555
    },
    "contractions": {
     "dense": 53,
@@ -2298,9 +2298,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 20.602321850000408,
-    "network": 41.94246588099941,
-    "auto": 21.19118893799987
+    "dense": 20.70784464099961,
+    "network": 41.451720408000256,
+    "auto": 21.12254604300142
    },
    "contractions": {
     "dense": 53,
@@ -2326,9 +2326,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 19.129770990999532,
-    "network": 4.205977142999473,
-    "auto": 4.341217602999677
+    "dense": 19.172374664000017,
+    "network": 4.180851475999589,
+    "auto": 4.363493976999962
    },
    "contractions": {
     "dense": 53,
@@ -2354,9 +2354,9 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "dense": 20.094185658999777,
-    "network": 15.649864035000064,
-    "auto": 16.384272839000005
+    "dense": 20.145549884999127,
+    "network": 15.321082992999436,
+    "auto": 15.88059599999906
    },
    "contractions": {
     "dense": 53,
@@ -2382,8 +2382,8 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "network": 35.167444050000086,
-    "auto": 35.13304370900005
+    "network": 35.09205850900071,
+    "auto": 35.23069272000066
    },
    "contractions": {
     "network": 56,
@@ -2407,8 +2407,8 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "network": 9.159532859000137,
-    "auto": 9.083858338999562
+    "network": 9.277324203001626,
+    "auto": 9.19939050100038
    },
    "contractions": {
     "network": 56,
@@ -2432,8 +2432,8 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "network": 56.22098599199944,
-    "auto": 56.624361722000685
+    "network": 56.03270628999962,
+    "auto": 55.88418448000084
    },
    "contractions": {
     "network": 56,
@@ -2589,8 +2589,8 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "network": 48.45217558100012,
-    "auto": 48.7208082749994
+    "network": 48.35751660799906,
+    "auto": 48.41806542199993
    },
    "contractions": {
     "network": 60,
@@ -2702,8 +2702,8 @@
    "vertex_transitive": false,
    "edge_transitive": false,
    "times": {
-    "network": 283.54568602499967,
-    "auto": 283.3217924750006
+    "network": 281.3829594430008,
+    "auto": 282.7773216710011
    },
    "contractions": {
     "network": 64,
