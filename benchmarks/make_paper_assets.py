@@ -37,7 +37,6 @@ ROOT = os.path.dirname(HERE)
 # Categorical slots 1-3 of a palette validated for colour-vision deficiency
 # (all-pairs CVD dE >= 9.2); identity is always doubled by marker/line style.
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
-INK = "#3d3d3d"          # the library default: dark, set apart by lightness
 INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 
 STYLE = {  # method -> (colour, marker, linestyle, filled, label)
@@ -45,8 +44,9 @@ STYLE = {  # method -> (colour, marker, linestyle, filled, label)
     "dense+sym":   (BLUE,   "s", "--", False, "dense-once + orbits"),
     "network":     (ORANGE, "o", "-",  True,  "per-RDM network"),
     "network+sym": (ORANGE, "s", "--", False, "per-RDM network + orbits"),
-    "auto":        (INK,    "D", "-",  True,  "auto (default)"),
 }
+# "auto" is benchmarked (its ratios to the faster path go into the macros) but
+# not drawn: it lies on the lower of the dense and network curves.
 FAMILY_COLOUR = {"W(n,2)": BLUE, "T(n,n)": ORANGE, "random": AQUA}
 FAMILY_MARKER = {"W(n,2)": "o", "T(n,n)": "s", "random": "^"}
 FAMILY_TEX = {"W(n,2)": r"$W(n,2)$", "T(n,n)": r"$T_{n,n}$",
@@ -135,20 +135,29 @@ def fig_scaling(data, path):
             xs, ys = curve(recs, m)
             if xs:
                 ax.plot(xs, ys, color=c, marker=mk, ls=ls, label=lab,
-                        mfc=c if filled else "white", mec=c,
-                        ms=3 if m == "auto" else None, lw=0.9 if m == "auto" else None,
-                        zorder=3 if m == "auto" else 2)
-            if any(len(rs) > 1 for rs in recs.values()):     # every seed, faint
-                pts = [(N, r["times"][m]) for N, rs in recs.items() for r in rs
-                       if m in r["times"]]
-                if pts:
-                    ax.scatter(*zip(*pts), s=6, color=c, alpha=0.3, lw=0, zorder=1)
+                        mfc=c if filled else "white", mec=c, zorder=2)
+            if any(len(rs) > 1 for rs in recs.values()):     # every seed
+                # Faint where the size has a median; open and labelled where it
+                # has none (fewer than half of the seeds finished), so a lone
+                # graph is not read as typical of its size.
+                with_med = [(N, r["times"][m]) for N, rs in recs.items() for r in rs
+                            if m in r["times"] and np.isfinite(median_time(rs, m))]
+                lone = [(N, r["times"][m]) for N, rs in recs.items() for r in rs
+                        if m in r["times"] and not np.isfinite(median_time(rs, m))]
+                if with_med:
+                    ax.scatter(*zip(*with_med), s=6, color=c, alpha=0.3, lw=0, zorder=1)
+                if lone:
+                    ax.scatter(*zip(*lone), s=14, facecolors="white", edgecolors=c,
+                               lw=0.9, zorder=2, label="single seed (no median)")
         ax.set_yscale("log")
         ax.set_xlabel("number of nodes $N$")
         ax.set_title(FAMILY_TEX[fam], fontsize=8)
     axes[0].set_ylabel("wall time, edge MI structure [s]")
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, frameon=False, ncol=3, loc="lower center",
+    legend = {}                 # every panel's entries, first occurrence wins
+    for ax in axes:
+        for h, lab in zip(*ax.get_legend_handles_labels()):
+            legend.setdefault(lab, h)
+    fig.legend(list(legend.values()), list(legend), frameon=False, ncol=3, loc="lower center",
                bbox_to_anchor=(0.5, -0.04))
     fig.subplots_adjust(bottom=0.31)
     save(fig, path)
