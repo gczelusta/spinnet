@@ -33,7 +33,10 @@ dependencies = [
 # General symbolic engine (spinnet.engine): arbitrary spins and holonomies.
 engine = ["sympy>=1.12"]
 # Compiling spin networks into quantum circuits (spinnet.circuits/blocks).
-circuits = ["pennylane>=0.38"]
+# PennyLane <= 0.42.2 accepts any autoray >= 0.6.11 but fails to import with
+# autoray >= 0.11 (NumpyMimic was removed); quimb >= 1.16 needs autoray >= 0.10,
+# so without this floor resolvers pick that broken pair. 0.42.3+ caps autoray.
+circuits = ["pennylane>=0.42.3"]
 # Better contraction paths for large, high-treewidth networks.
 kahypar = ["kahypar>=1.3"]
 # Everything above.

@@ -681,14 +681,72 @@ def test_circuit_multigraph_and_loops():
     net = sn.get_network([sn.singlet()] * D.number_of_edges(), spec["pairs"], sn.get_iota(), N=4)
     ref = np.asarray(sn.contract_state(net).transpose(*[f"k{i}" for i in range(4)]).data).ravel()
     assert abs(abs(np.vdot(psi.ravel(), ref / np.linalg.norm(ref))) - 1) < 1e-10
-    # self-loops are rejected with a clear message
-    L = _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))
+
+
+def _circuit_matches_network(G, order=None, holonomies=None):
+    """The compiled state equals the network built from the compiler's own
+    pairing, and the cost model counts its wires; returns the spec."""
+    from spinnet.network import _resolve_holonomies
+    N = G.number_of_nodes()
+    spec = sn.build_circuit(G, order=order, holonomies=holonomies)
+    assert spec["n_wires"] == sn.metrics(G, spec["order"])["qubits"]
+    assert sorted(spec["res"] + spec["proj"]) == list(range(spec["n_wires"]))
+    hs = _resolve_holonomies(G, holonomies, spec["directed"])
+    links = [sn.singlet() if h is None else sn.singlet() @ h.T for h in hs]
+    net = sn.get_network(links, spec["pairs"], sn.get_iota(), N=N)
+    ref = np.asarray(sn.contract_state(net).transpose(*[f"k{i}" for i in range(N)]).data)
+    psi = sn.circuit_state(G, order=spec["order"], holonomies=holonomies)
+    assert _same_state(psi.ravel(), ref.ravel() / np.linalg.norm(ref))
+    return spec
+
+
+def test_circuit_self_loops():
     try:
-        sn.build_circuit(L)
-    except ValueError as exc:
-        assert "self-loop" in str(exc)
-    else:
-        raise AssertionError("expected ValueError for a self-loop")
+        import pennylane as qml
+    except ImportError:
+        print("  (pennylane not installed -- circuit self-loop test skipped)")
+        return
+    # node 0 has a self-loop and links to 1, 2; nodes 1..5 form K5 minus (1, 2)
+    L = _multigraph([(0, 0), (0, 1), (0, 2)] + _k5_minus_edge(1))
+    # the loop node with 0, 1 and 2 links from earlier nodes: blocks C, D, E
+    for order, block in (([0, 1, 2, 3, 4, 5], "C"), ([1, 0, 2, 3, 4, 5], "D"),
+                         ([1, 2, 0, 3, 4, 5], "E"), ([1, 2, 3, 4, 5, 0], "E")):
+        spec = _circuit_matches_network(L, order)
+        assert spec["types"][0] == block and sn.indegrees(L, order)[0] == "ABCDE".index(block)
+        assert list(spec["loop_wires"]) == [(0, 0, 0)]
+        assert spec["pairs"][spec["directed"].index((0, 0, 0))] == tuple(
+            4 * 0 + s for s in spec["slot"][((0, 0, 0), 0)])
+    # default order, MI against the tensor network: node 0 is uncorrelated
+    psi = sn.circuit_state(L)
+    pairs = list(itertools.combinations(range(6), 2))
+    mi_c = _mi_from_vector(psi, 6, pairs)
+    mi_f = sn.mi_from_graph(L, full=True)
+    for k in pairs:
+        assert abs(mi_c[k] - mi_f[k]) < 1e-10, k
+    # the cost model counts the queued gates, and every order gives a block
+    m = sn.metrics(L, [1, 0, 2, 3, 4, 5])
+    with qml.tape.QuantumTape() as tape:
+        sn.build_circuit(L, order=[1, 0, 2, 3, 4, 5])["circuit"]()
+    assert m["two_qubit_gates"] == sum(len(op.wires) == 2 for op in tape.operations)
+    assert m["one_qubit_gates"] == sum(len(op.wires) == 1 for op in tape.operations)
+    assert sn.metrics(L, sn.min_width_order(L))["qubits"] == 2 * 6 + 1 + 1
+    assert sorted(sn.min_depth_order(L)) == list(range(6))
+    # two loops on one node (N = 1), and two loop nodes joined by a double link
+    _circuit_matches_network(_multigraph([(0, 0), (0, 0)]))
+    D = _multigraph([(0, 0), (0, 1), (0, 1), (1, 1)])
+    for order in ([0, 1], [1, 0]):
+        _circuit_matches_network(D, order)
+    # a holonomy on a loop acts on its target end; alone it rescales the state
+    # by tr(h)/2, so the postselection probability scales by |tr(h)/2|^2
+    rng = np.random.default_rng(7)
+    h = _su2(rng)
+    for order in ([0, 1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 0]):
+        _circuit_matches_network(L, order, {(0, 0, 0): h})
+        _, p0 = sn.projected_state(sn.build_circuit(L, order=order))
+        _, p1 = sn.projected_state(sn.build_circuit(L, order=order, holonomies={(0, 0, 0): h}))
+        assert abs(p1 / p0 - abs(np.trace(h) / 2) ** 2) < 1e-10
+    _circuit_matches_network(L, [1, 2, 3, 0, 4, 5],
+                             {(0, 0, 0): _su2(rng), (0, 1): _su2(rng), (3, 4): _su2(rng)})
 
 
 # ---------------------------------------------------------------------------

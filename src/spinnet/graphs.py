@@ -244,8 +244,8 @@ def dipole() -> nx.MultiGraph:
     The dipole graph: two nodes joined by four parallel links ($N = 2$).
 
     The smallest closed 4-valent graph without self-loops, used in LQG
-    cosmology. It is a multigraph, so not every function accepts it (circuits
-    reject self-loops, not parallel links).
+    cosmology. It is a multigraph: pass it wherever an `nx.MultiGraph` is
+    accepted.
 
     Returns:
         nx.MultiGraph: nodes 0 and 1, links keyed 0..3.

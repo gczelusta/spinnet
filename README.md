@@ -227,8 +227,8 @@ PennyLane installed.
   (`adjacent_pairs`); symmetry reduction uses the automorphisms of the
   multigraph (they must preserve link multiplicities and loops). RDM files store
   a simple graph as graph6 and a multigraph as its link list. The circuit
-  compiler accepts parallel links but not self-loops (a node with a self-loop is
-  a pure qubit that acts on the rest as a single link; remove it first).
+  compiler accepts parallel links and self-loops: a self-loop is prepared as a
+  singlet on two fresh wires that enter its node's block as incoming legs.
 - Every link carries the singlet `(|01> - |10>)/sqrt(2)`; the bundled
   4-valent $j=1/2$ intertwiner basis is orthonormal.
 - Entropies/MI are in **bits** (base-2 logarithms) by default.

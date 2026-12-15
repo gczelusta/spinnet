@@ -9,6 +9,10 @@ postselected on $|0\rangle$. What survives postselection is the spin-network sta
 the $N$ intertwiner ($k$) qubits -- the same state `spinnet.network.flat_network`
 contracts, so the two can be cross-checked against each other.
 
+A self-loop is prepared as a singlet on two fresh wires and enters its node's
+block as two incoming legs, so graphs with parallel links and self-loops
+compile like simple ones.
+
 Contents:
 
 1. Cost model -- tables measured from the A-E blocks.
@@ -40,7 +44,8 @@ import numpy as np
 from .network import _resolve_holonomies
 
 __all__ = ["BLOCK_NAME", "NEW_QUBITS", "PROJECTIONS", "TWO_QUBIT_GATES",
-           "ONE_QUBIT_GATES", "BLOCK_DEPTH", "LAYOUT",
+           "ONE_QUBIT_GATES", "BLOCK_DEPTH", "LAYOUT", "LOOP_ONE_QUBIT_GATES",
+           "LOOP_TWO_QUBIT_GATES", "LOOP_DEPTH",
            "indegrees", "metrics", "min_width_order", "min_depth_order",
            "pareto_order", "build_circuit", "projected_state",
            "circuit_state", "circuit_depth"]
@@ -81,67 +86,59 @@ LAYOUT = {
 }
 
 
-def _reject_loops(G: nx.Graph) -> None:
-    '''
-    Reject graphs with self-loops before compiling them into a circuit.
+# A self-loop is prepared as a singlet on two fresh wires (X on both, H, CNOT)
+# and enters its node as two incoming legs, so each loop adds 2 wires, 2 to
+# the node's in-degree, 3 one-qubit gates, 1 two-qubit gate and depth 3.
+LOOP_ONE_QUBIT_GATES = 3
+LOOP_TWO_QUBIT_GATES = 1
+LOOP_DEPTH = 3
 
-    The circuit compiler handles parallel links but not self-loops: a block
-    consumes links from earlier nodes and creates links to later ones, and a
-    loop joins two legs of the same node. A node with a self-loop is in a fixed
-    pure state and acts on the rest as a single link (two-link reduction), so
-    remove it -- join its two neighbours by a link -- before compiling.
 
-    Args:
-        G (nx.Graph or nx.MultiGraph): the graph to check.
-
-    Raises:
-        ValueError: if G has at least one self-loop; the message lists the
-            nodes carrying loops.
-    '''
-    loops = sorted({e[0] for e in nx.selfloop_edges(G)})
-    if loops:
-        raise ValueError(f"self-loops at nodes {loops}: not supported by the circuit "
-                         "compiler; reduce them first (a node with a self-loop is a "
-                         "pure qubit and acts on the rest as a single link)")
+def _loop_counts(G: nx.Graph) -> dict:
+    '''Number of self-loops at each node.'''
+    return {v: G.number_of_edges(v, v) for v in G}
 
 
 def indegrees(G: nx.Graph, order: list) -> dict:
     '''
-    Number of links from earlier nodes into each node, i.e. its block type.
-    Parallel links count with their multiplicity.
+    Number of incoming legs of each node's block, i.e. its block type.
+
+    These are the links from earlier nodes, counted with their multiplicity,
+    plus 2 for every self-loop: a loop is prepared as a singlet on two fresh
+    wires and enters its node as two incoming legs.
 
     Args:
-        G (nx.Graph or nx.MultiGraph): closed 4-valent graph without
-            self-loops (parallel links allowed).
+        G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
+            and self-loops allowed.
         order (list): topological order of the nodes (any permutation).
 
     Returns:
         dict: node -> in-degree in `order`, a key of `BLOCK_NAME`/`LAYOUT`.
-
-    Raises:
-        ValueError: if G has self-loops (see `_reject_loops`).
 
     Caveats:
         - `order` must contain every node of G; a missing node raises KeyError.
         - 4-valence is not checked: for other degrees the in-degree may not be
           a key of `BLOCK_NAME`/`LAYOUT`.
     '''
-    _reject_loops(G)
     pos = {v: i for i, v in enumerate(order)}
-    return {v: sum(1 for _, u in G.edges(v) if pos[u] < pos[v]) for v in G}
+    loops = _loop_counts(G)
+    return {v: sum(1 for _, u in G.edges(v) if pos[u] < pos[v]) + 2 * loops[v]
+            for v in G}
 
 
 def metrics(G: nx.Graph, order: list) -> dict:
     r'''
     Cost summary for one ordering.
 
-    For a 4-regular graph $\sum_v \mathrm{indeg}(v) = |E| = 2n$ regardless of
-    the order, so the qubit count collapses to
+    For a 4-regular graph $\sum_v \mathrm{indeg}(v) = |E| + \ell = 2n + \ell$
+    regardless of the order, where $\ell$ is the number of self-loops (each
+    loop is two incoming legs of its node, prepared on two fresh wires). The
+    qubit count therefore collapses to
 
     $$
     \begin{aligned}
-    \text{qubits} &= \sum_v \bigl(4 - \mathrm{indeg}(v)\bigr) + \#\{v : \mathrm{indeg}(v) \le 1\} \\
-    &= 2n + \#\{v : \mathrm{indeg}(v) \le 1\}
+    \text{qubits} &= \sum_v \bigl(4 - \mathrm{indeg}(v)\bigr) + 2\ell + \#\{v : \mathrm{indeg}(v) \le 1\} \\
+    &= 2n + \ell + \#\{v : \mathrm{indeg}(v) \le 1\}
     \end{aligned}
     $$
 
@@ -151,7 +148,7 @@ def metrics(G: nx.Graph, order: list) -> dict:
     $$
     \begin{aligned}
     \text{projections} &= \text{qubits} - n && \text{(every qubit is a k qubit or projected)} \\
-    \text{two-qubit gates} &= 9n && \text{(every block has exactly 9)}
+    \text{two-qubit gates} &= 9n + \ell && \text{(every block has exactly 9, every loop 1)}
     \end{aligned}
     $$
 
@@ -159,13 +156,14 @@ def metrics(G: nx.Graph, order: list) -> dict:
     the qubit count, as $p = \mathrm{const}(G)\cdot 2^{-\text{qubits}}$, so each
     surplus qubit halves $p$ and doubles the required number of shots.
 
-    `depth_model` is the critical path through the DAG weighted by block depth;
-    it ranks orderings correctly but overestimates the compiled depth. Use
-    `circuit_depth()` for the real figure.
+    `depth_model` is the critical path through the DAG weighted by block depth
+    (plus `LOOP_DEPTH` for a node with a self-loop); it ranks orderings
+    correctly but overestimates the compiled depth. Use `circuit_depth()` for
+    the real figure.
 
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
-            allowed, no self-loops.
+            and self-loops allowed.
         order (list): topological order of the nodes (a permutation of all
             nodes).
 
@@ -177,9 +175,6 @@ def metrics(G: nx.Graph, order: list) -> dict:
             `order`) and relative_shots (cost in shots relative to the $2n+2$
             qubit floor, $2^{\text{qubits} - 2n - 2}$; 0.5 for a multigraph
             reaching $2n+1$).
-
-    Raises:
-        ValueError: if G has self-loops (see `_reject_loops`).
 
     Caveats:
         - The qubit and projection formulas assume a 4-regular graph, which is
@@ -193,18 +188,22 @@ def metrics(G: nx.Graph, order: list) -> dict:
     d = indegrees(G, order)
     pos = {v: i for i, v in enumerate(order)}
     n = G.number_of_nodes()
+    loops = _loop_counts(G)
+    n_loops = sum(loops.values())
 
-    qubits = 2 * n + sum(1 for v in G if d[v] <= 1)
+    qubits = 2 * n + n_loops + sum(1 for v in G if d[v] <= 1)
     finish = {}
     for v in order:
         finish[v] = BLOCK_DEPTH[d[v]] + max(
-            (finish[u] for u in G[v] if pos[u] < pos[v]), default=0)
+            [finish[u] for u in G[v] if pos[u] < pos[v]]
+            + [LOOP_DEPTH if loops[v] else 0])
 
     return dict(qubits=qubits,
                 projections=qubits - n,
                 depth_model=max(finish.values()),
-                one_qubit_gates=sum(ONE_QUBIT_GATES[d[v]] for v in G),
-                two_qubit_gates=9 * n,
+                one_qubit_gates=sum(ONE_QUBIT_GATES[d[v]] for v in G)
+                + LOOP_ONE_QUBIT_GATES * n_loops,
+                two_qubit_gates=9 * n + LOOP_TWO_QUBIT_GATES * n_loops,
                 blocks="".join(BLOCK_NAME[d[v]] for v in order),
                 relative_shots=2 ** (qubits - (2 * n + 2)))
 
@@ -223,10 +222,12 @@ def min_width_order(G: nx.Graph, beam_width: int = 300, seed: int = 0) -> list:
     in the paper: the first node has indeg 0 and the second has only one
     predecessor available, so at least two nodes are always of type A or B.
     A multigraph with a double link between the first two nodes can reach $2n+1$.
+    A self-loop costs one extra qubit, but its node is never of type A or B
+    (see `metrics`).
 
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
-            allowed, no self-loops.
+            and self-loops allowed.
         beam_width (int): states (visited node subsets) kept per layer;
             default 300; larger is slower and no worse.
         seed (int): tie-break seed, for reproducibility; default 0.
@@ -234,31 +235,33 @@ def min_width_order(G: nx.Graph, beam_width: int = 300, seed: int = 0) -> list:
     Returns:
         list: node labels in the order found, minimising the number of qubits.
 
-    Raises:
-        ValueError: if G has self-loops (see `_reject_loops`).
-
     Caveats:
         - Beam search is a heuristic: optimality was observed for $n \le 22$ but
           is not guaranteed for larger graphs.
         - Equal-cost states are ranked randomly, so different seeds may return
           different (equally good) orders.
     '''
-    _reject_loops(G)
     rng = random.Random(seed)
     n = G.number_of_nodes()
     nodes = list(G.nodes())
     idx = {v: i for i, v in enumerate(nodes)}
+    loops = _loop_counts(G)
+    # A self-loop adds 2 to its node's in-degree (see `indegrees`), so a node
+    # with a loop is never of type A or B. Its own bit is never in S.
+    has_loop = [loops[v] > 0 for v in nodes]
     if G.is_multigraph():
         # neighbours with their link multiplicity: the in-degree counts links
-        multi = [[(idx[u], G.number_of_edges(v, u)) for u in G[v]] for v in nodes]
+        multi = [[(idx[u], G.number_of_edges(v, u)) for u in G[v] if u != v]
+                 for v in nodes]
 
         def small_indegree(i, S):
-            return sum(m for j, m in multi[i] if S >> j & 1) <= 1
+            return (not has_loop[i]
+                    and sum(m for j, m in multi[i] if S >> j & 1) <= 1)
     else:
-        mask = [sum(1 << idx[u] for u in G[v]) for v in nodes]
+        mask = [sum(1 << idx[u] for u in G[v] if u != v) for v in nodes]
 
         def small_indegree(i, S):
-            return (mask[i] & S).bit_count() <= 1
+            return not has_loop[i] and (mask[i] & S).bit_count() <= 1
 
     level = {0: (0, [])}
     for _ in range(n):
@@ -289,14 +292,11 @@ def min_depth_order(G: nx.Graph, strategy: str = "DSATUR") -> list:
 
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
-            allowed, no self-loops.
+            and self-loops allowed (loops are ignored by the colouring).
         strategy (str): networkx `greedy_color` strategy; default "DSATUR".
 
     Returns:
         list: node labels sorted by colour (ties in `G.nodes()` order).
-
-    Raises:
-        ValueError: if G has self-loops (see `_reject_loops`).
 
     Caveats:
         - The colouring is greedy: if it uses more than $\chi(G)$ colours, the
@@ -304,8 +304,9 @@ def min_depth_order(G: nx.Graph, strategy: str = "DSATUR") -> list:
         - "Depth" here is the number of block layers, not `depth_model` or
           `circuit_depth`, and the order typically needs many qubits.
     '''
-    _reject_loops(G)
-    colour = nx.coloring.greedy_color(nx.Graph(G), strategy=strategy)
+    simple = nx.Graph(G)                          # a loop does not constrain
+    simple.remove_edges_from(list(nx.selfloop_edges(simple)))   # the colouring
+    colour = nx.coloring.greedy_color(simple, strategy=strategy)
     return sorted(G.nodes(), key=lambda v: colour[v])
 
 
@@ -319,7 +320,7 @@ def pareto_order(G: nx.Graph, lam: float, iterations: int = 40000,
 
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
-            allowed, no self-loops.
+            and self-loops allowed.
         lam (float): weight of `depth_model` relative to qubits.
         iterations (int): annealing steps (random swaps of two nodes); default
             40000.
@@ -327,9 +328,6 @@ def pareto_order(G: nx.Graph, lam: float, iterations: int = 40000,
 
     Returns:
         list: best node order found for the weighted objective.
-
-    Raises:
-        ValueError: if G has self-loops (raised by `metrics`).
 
     Caveats:
         - Simulated annealing gives no optimality guarantee; `lam = 0` does not
@@ -375,10 +373,16 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
     list, so the slots are assigned here and reported; feeding them to
     `spinnet.get_network` builds the tensor network of the same state.
 
+    A self-loop at node $v$ is prepared as the singlet
+    $(|01\rangle - |10\rangle)/\sqrt2$ on two fresh wires (Pauli-$X$ on both,
+    Hadamard, CNOT) and enters $v$'s block as two incoming legs, after the
+    links from earlier nodes. Both wires are then postselected like any
+    incoming link (or one becomes the k qubit), so a loop costs two wires and
+    adds 2 to the in-degree of $v$.
+
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
-            0..N-1; parallel links are allowed, self-loops are not (reduce
-            them first, see `_reject_loops`).
+            0..N-1; parallel links and self-loops are allowed.
         order (list): topological order (a permutation of all nodes); default
             None uses `min_width_order(G)`.
         holonomies (dict): `{(u, v): h}` with $h$ a $2\times 2$ array, for the
@@ -397,7 +401,10 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
             invariant (a single holonomy rescales the unnormalised state by
             $\tfrac12\mathrm{tr}\,h$). The convention is shared with
             `spinnet.holonomy_network`; keys that match no link, and values
-            that are not $2\times 2$ unitaries, raise ValueError.
+            that are not $2\times 2$ unitaries, raise ValueError. On a
+            self-loop $(v, v)$ or $(v, v, key)$, $h$ acts on the wire of the
+            loop's target end (the second leg in `pairs`), right after the
+            singlet is prepared.
         blocks (module or dict): gate blocks, either a dict keyed "A".."E" or
             a module with functions `circA`..`circE`, each called as
             `f(wires=[...])`; default None uses `spinnet.blocks` (needs
@@ -412,13 +419,16 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
             `leg = 4*node + slot`, same format as `edges_to_pairs`, aligned
             with `directed`), k_wire (node -> wire of its k qubit), types
             (node -> block letter), order (the order used), slot
-            (`{(link, node): slot}`), plan (list of `(block letter, wires,
-            node)` in `order`) and directed (links oriented along `order`,
-            `(u, v)` or `(u, v, key)`).
+            (`{(link, node): slot}`; for a self-loop the value is the pair
+            `(source slot, target slot)`), plan (list of `(block letter,
+            wires, node)` in `order`), directed (links oriented along
+            `order`, `(u, v)` or `(u, v, key)`; a self-loop keeps its
+            orientation) and loop_wires (`{loop: (source wire, target
+            wire)}`, the two wires its singlet is prepared on; empty without
+            self-loops).
 
     Raises:
-        ValueError: if G has self-loops, or for a holonomy key that matches
-            no link, a bare `(u, v)` key on parallel links, or a value that is
+        ValueError: for a holonomy key that matches no link, a bare `(u, v)` key on parallel links, or a value that is
             not a $2\times 2$ unitary (see `network._resolve_holonomies`).
         ImportError: if `blocks` is None and PennyLane is not installed.
 
@@ -440,7 +450,6 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
             {"A": blocks.circA, "B": blocks.circB, "C": blocks.circC,
              "D": blocks.circD, "E": blocks.circE})
 
-    _reject_loops(G)
     if order is None:
         order = min_width_order(G)
     pos = {v: i for i, v in enumerate(order)}
@@ -459,20 +468,35 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
 
     incoming = {v: [] for v in G}
     outgoing = {v: [] for v in G}
+    loops = {v: [] for v in G}
     for e in directed:
+        if e[0] == e[1]:
+            loops[e[0]].append(e)
+            continue
         outgoing[e[0]].append(e)
         incoming[e[1]].append(e)
     for v in G:                                   # canonical link order
         incoming[v].sort(key=lambda e: pos[e[0]])
         outgoing[v].sort(key=lambda e: pos[e[1]])
 
+    # A self-loop enters its node as two incoming legs: a singlet prepared on
+    # two fresh wires, its source end and then its target end. Loop ends are
+    # (link, 0) and (link, 1); they come after the links from earlier nodes.
+    ends = {v: incoming[v] + [(e, t) for e in loops[v] for t in (0, 1)]
+            for v in G}
+
     wire, slot = {}, {}
     next_free = 0
     plan, k_wire, proj, types = [], {}, [], {}
+    loop_wires = {}
 
     for v in order:
-        d = len(incoming[v])
+        d = len(ends[v])
         lay = LAYOUT[d]
+        for e in loops[v]:
+            loop_wires[e] = (next_free, next_free + 1)
+            wire[(e, 0)], wire[(e, 1)] = loop_wires[e]
+            next_free += 2
         fresh = list(range(next_free, next_free + NEW_QUBITS[d]))
         next_free += NEW_QUBITS[d]
 
@@ -480,7 +504,7 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
         it = iter(fresh)
         if d <= 1:                                # blocks A and B: k is fresh
             wires[lay["k"]] = next(it)
-        for w, s, e in zip(lay["in_wires"], lay["in_slots"], incoming[v]):
+        for w, s, e in zip(lay["in_wires"], lay["in_slots"], ends[v]):
             wires[w] = wire[e]
             slot[(e, v)] = s
         for w, s, e in zip(lay["out_wires"], lay["out_slots"], outgoing[v]):
@@ -488,6 +512,8 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
             wires[w] = q
             wire[e] = q
             slot[(e, v)] = s
+        for e in loops[v]:                        # (source slot, target slot)
+            slot[(e, v)] = (slot.pop(((e, 0), v)), slot.pop(((e, 1), v)))
 
         k_wire[v] = wires[lay["k"]]
         types[v] = lay["name"]
@@ -498,6 +524,15 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
         import pennylane as qml
         done = set()
         for name, wires, v in plan:
+            for e in loops[v]:                    # singlet (|01> - |10>)/sqrt2
+                a, b = loop_wires[e]
+                qml.PauliX(wires=a)
+                qml.PauliX(wires=b)
+                qml.Hadamard(wires=a)
+                qml.CNOT(wires=[a, b])
+                h = holonomy(e)
+                if h is not None:                 # acts on the target end
+                    qml.QubitUnitary(np.asarray(h), wires=b)
             for e in incoming[v]:                 # holonomy just before use
                 if e in done:
                     continue
@@ -507,12 +542,18 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
                     qml.QubitUnitary(np.asarray(h), wires=wire[e])
             gate[name](wires=wires)
 
-    pairs = [(4 * e[0] + slot[(e, e[0])], 4 * e[1] + slot[(e, e[1])])
-             for e in directed]
+    def legs(e):
+        if e[0] == e[1]:
+            s_src, s_tgt = slot[(e, e[0])]
+            return 4 * e[0] + s_src, 4 * e[0] + s_tgt
+        return 4 * e[0] + slot[(e, e[0])], 4 * e[1] + slot[(e, e[1])]
+
+    pairs = [legs(e) for e in directed]
 
     return dict(n_wires=next_free, res=[k_wire[v] for v in order], proj=proj,
                 circuit=circuit, pairs=pairs, k_wire=k_wire, types=types,
-                order=order, slot=slot, plan=plan, directed=directed)
+                order=order, slot=slot, plan=plan, directed=directed,
+                loop_wires=loop_wires)
 
 
 def _device(n_wires):
@@ -594,7 +635,7 @@ def circuit_state(G: nx.Graph, order: list = None, holonomies: dict = None,
 
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
-            0..N-1; parallel links allowed, no self-loops.
+            0..N-1; parallel links and self-loops allowed.
         order (list): topological order; default None uses
             `min_width_order(G)`.
         holonomies (dict): see `build_circuit`; default None (flat state).
@@ -605,8 +646,7 @@ def circuit_state(G: nx.Graph, order: list = None, holonomies: dict = None,
         np.ndarray: normalised array of shape `(2,)*N`, axis $i$ = node $i$.
 
     Raises:
-        ValueError: if G has self-loops or a holonomy is invalid (see
-            `build_circuit`).
+        ValueError: if a holonomy is invalid (see `build_circuit`).
         ImportError: if PennyLane is not installed.
 
     Caveats:
@@ -631,7 +671,7 @@ def circuit_depth(G: nx.Graph, order: list = None, blocks=None) -> int:
 
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph; parallel links
-            allowed, no self-loops.
+            and self-loops allowed.
         order (list): topological order; default None uses
             `min_width_order(G)`.
         blocks (module or dict): see `build_circuit`; default None
@@ -641,7 +681,6 @@ def circuit_depth(G: nx.Graph, order: list = None, blocks=None) -> int:
         int: circuit depth in elementary gates.
 
     Raises:
-        ValueError: if G has self-loops.
         ImportError: if PennyLane is not installed.
 
     Caveats:
