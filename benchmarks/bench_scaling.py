@@ -20,8 +20,8 @@ contraction width log2(largest intermediate) of one edge RDM of the doubled
 network, and the hardware/software environment.
 
 Profiles:
-  pi     what a 4 GiB Raspberry Pi survives (W(n,2) to N=30, T(n,n) to N=16):
-         the numbers in the CPC manuscript as first drafted;
+  small  what a machine with 4 GiB RAM survives (W(n,2) to N=30, T(n,n) to
+         N=16);
   quick  a laptop with >= 16 GiB RAM (minutes), adds random graphs;
   long   a desktop with >= 24 GiB RAM (a few hours): random graphs to N=32
          with five seeds, to see where the per-RDM network path overtakes the
@@ -69,9 +69,9 @@ from spinnet.entropy import AUTO_DENSE_MAX_N
 from spinnet.symmetry import _autgrp, pair_orbit_reps
 
 PROFILES = {
-    # What a 4 GiB Raspberry Pi survives (the draft's numbers). Larger sizes --
-    # T(5,5), dense states at N >= 22 -- swap and freeze such a machine.
-    "pi": dict(
+    # What a machine with 4 GiB RAM survives. Larger sizes -- T(5,5), dense
+    # states at N >= 22 -- swap and freeze such a machine.
+    "small": dict(
         families={
             "W(n,2)": list(range(3, 16)),            # N = 6 .. 30
             "T(n,n)": [3, 4],                        # N = 9, 16

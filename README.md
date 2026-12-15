@@ -297,7 +297,7 @@ python benchmarks/bench_orbits.py --graph-dir .. --nmax 12
 python benchmarks/make_paper_assets.py               # figures + numbers for the paper
 ```
 
-Profiles `pi` / `quick` / `long` / `full` differ in sizes and memory caps; dense
+Profiles `small` / `quick` / `long` / `full` differ in sizes and memory caps; dense
 states at N >= 22 and T(5,5) on the network path freeze a 4 GiB machine. The
 `long` profile (random graphs to N = 32 with five seeds, where the per-RDM
 network path overtakes the dense one) runs every call in a worker process that

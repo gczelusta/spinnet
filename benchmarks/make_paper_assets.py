@@ -1,7 +1,7 @@
 """
 Turn benchmark results into the figures and number macros of the CPC paper.
 
-Reads   benchmarks/results/scaling_{full,long,quick,pi}.json  (largest available)
+Reads   benchmarks/results/scaling_{full,long,quick,small}.json  (largest available)
         benchmarks/results/orbits_{full,quick}.json    (full preferred)
         tests/test_mi.py, src/spinnet/            (counts for the text)
 Writes  <paper>/figures/fig_scaling.pdf, fig_width.pdf, fig_orbits.pdf
@@ -77,7 +77,7 @@ def save(fig, path: str) -> None:
 
 
 def load(kind: str):
-    for prof in ("full", "long", "quick", "pi"):
+    for prof in ("full", "long", "quick", "small"):
         p = os.path.join(HERE, "results", f"{kind}_{prof}.json")
         if os.path.exists(p):
             with open(p) as fh:
