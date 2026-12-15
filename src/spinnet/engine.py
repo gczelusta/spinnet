@@ -6,7 +6,7 @@ Verbatim port of the research module `lqg_tensors.py`; the duplicated
 `edges_to_pairs` was removed in favour of the canonical one in
 `spinnet.network` (identical leg convention: `leg index = 4*node + slot`).
 """
-from .network import edges_to_pairs
+from .network import check_four_valent, edges_to_pairs
 
 from sympy.physics.wigner import wigner_3j
 from sympy import S, Range, MutableDenseNDimArray, sqrt, factorial, conjugate, zeros, Matrix, Expr, Array, flatten
@@ -767,11 +767,11 @@ class SpinNetwork:
 
         Raises:
             ValueError: if the three lists differ in length, a spin is not an
-                int / sympy Integer / Rational, or a holonomy is not a Holonomy.
+                int / sympy Integer / Rational, or a holonomy is not a Holonomy;
+                or if the nodes are not labelled $0,\dots,N-1$ or not all 4-valent
+                (a self-loop counts twice; open spin networks are not supported).
 
         Caveats:
-            - Nodes must be labelled $0,\dots,N-1$ and be 4-valent (a self-loop counts
-              twice); this is not checked here, violations fail later.
             - Each holonomy's j must equal its edge's spin; not checked.
             - Half-integer spins must be sympy Rationals (`S(1)/2`); floats raise.
         '''
@@ -795,6 +795,7 @@ class SpinNetwork:
         self.G.add_nodes_from(sorted({x for e in self.connectivty for x in e}))
         for (u, v), spin, h in zip(self.connectivty, self.spins, self.holonomies):
             self.G.add_edge(u, v, spin=spin, h=h)
+        check_four_valent(self.G)
         self._tensor_network = None
         self._tensor_network_contracted_symbolic = None
         self._state_raw = None      # un-normalised contraction, see state_quimb

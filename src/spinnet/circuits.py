@@ -41,7 +41,7 @@ import random
 import networkx as nx
 import numpy as np
 
-from .network import _resolve_holonomies
+from .network import _resolve_holonomies, check_four_valent
 
 __all__ = ["BLOCK_NAME", "NEW_QUBITS", "PROJECTIONS", "TWO_QUBIT_GATES",
            "ONE_QUBIT_GATES", "BLOCK_DEPTH", "LAYOUT", "LOOP_ONE_QUBIT_GATES",
@@ -428,7 +428,9 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
             self-loops).
 
     Raises:
-        ValueError: for a holonomy key that matches no link, a bare `(u, v)` key on parallel links, or a value that is
+        ValueError: if G is not 4-valent with nodes labelled 0..N-1
+            (`network.check_four_valent`; open spin networks are not
+            supported), for a holonomy key that matches no link, a bare `(u, v)` key on parallel links, or a value that is
             not a $2\times 2$ unitary (see `network._resolve_holonomies`).
         ImportError: if `blocks` is None and PennyLane is not installed.
 
@@ -441,9 +443,8 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
           holonomy acts).
         - The `proj` wires must be postselected on $|0\rangle$; the full register is
           not the spin-network state.
-        - 4-valence and node labels 0..N-1 are not validated here (`pairs`
-          uses `4*node + slot`); run `check_four_valent` first.
     '''
+    check_four_valent(G)
     if blocks is None:
         from . import blocks
     gate = (blocks if isinstance(blocks, dict) else

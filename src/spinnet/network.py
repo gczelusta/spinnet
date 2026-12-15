@@ -14,6 +14,11 @@ links and self-loops are allowed everywhere in the package (a self-loop uses
 two slots of its node; `G.degree` counts it twice). Pairs of nodes -- for MI,
 RDMs and symmetry -- are always distinct nodes $u \ne v$, each listed once however
 many links join them (`adjacent_pairs`).
+
+Only closed networks are supported: every slot of every node is joined to a
+link. Open slots (free links) are rejected by `edges_to_pairs` and
+`get_network`, and the RDM functions refuse states with open indices other
+than the node qubits `k{i}`.
 """
 
 import re
@@ -44,11 +49,10 @@ def index_sort_key(ix: str) -> tuple:
     Plain `sorted` on quimb index names is lexicographic, so it orders
     `'k0', 'k1', 'k10', 'k11', 'k2', ...` -- silently permuting the axes of a
     dense state for $N \ge 11$ (and of its qubit labels). This key gives
-    `'k0', 'k1', ..., 'k9', 'k10', 'k11'`, and keeps the `k` legs before the
-    boundary `m{i}_4` legs.
+    `'k0', 'k1', ..., 'k9', 'k10', 'k11'`.
 
     Args:
-        ix (str): index name, e.g. `'k10'` or `'m3_4'`.
+        ix (str): index name, e.g. `'k10'`.
 
     Returns:
         tuple: comparable key, digit groups compared as integers and the rest
@@ -60,6 +64,24 @@ def index_sort_key(ix: str) -> tuple:
     '''
     return tuple((0, int(p)) if p.isdigit() else (1, p)
                  for p in re.split(r'(\d+)', ix))
+
+
+def _check_closed(inds) -> None:
+    '''
+    Raise ValueError if a state has open indices other than the node qubits.
+
+    Args:
+        inds (iterable[str]): the open (outer) index names of a state or network.
+
+    Raises:
+        ValueError: if some index is not named `k<digits>`, e.g. an
+            unconnected leg `m{i}_{slot+1}`: open spin networks are not supported.
+    '''
+    extra = [ix for ix in inds if not re.fullmatch(r'k\d+', ix)]
+    if extra:
+        raise ValueError(f"open indices other than the node qubits k{{i}}: "
+                         f"{sorted(extra, key=index_sort_key)[:8]}; open spin "
+                         "networks (free links) are not supported")
 
 
 def edges_to_pairs(edges: list[tuple[int, int]], N: int = None) -> list[tuple[int, int]]:
@@ -75,8 +97,8 @@ def edges_to_pairs(edges: list[tuple[int, int]], N: int = None) -> list[tuple[in
         edges (list of tuple of int): Edges of the spin network, `(u, v)` or
             `(u, v, ...)` (extra entries such as MultiGraph keys are ignored).
             Their order fixes the slot assignment.
-        N (int): Number of nodes; default None computes it as `len(edges)//2`,
-            valid for closed 4-regular graphs (no open edges).
+        N (int): Number of nodes; default None computes it as `len(edges)//2`
+            (a closed 4-valent graph has $2N$ links).
 
     Returns:
         list of tuple of int: One `(leg, leg)` pair per edge, aligned with
@@ -84,15 +106,14 @@ def edges_to_pairs(edges: list[tuple[int, int]], N: int = None) -> list[tuple[in
 
     Raises:
         IndexError: if a node label is outside $0,\dots,N-1$.
-        ValueError: if a node has more than 4 link ends (a self-loop counts
-            twice).
+        ValueError: if a node does not have exactly 4 link ends (a self-loop
+            counts twice): open slots (free links) are not supported.
 
     Caveats:
         - The slot order, hence the wiring and each node's qubit basis, is
           fixed by the edge-list order: reordering the edges changes the state
           by local unitaries (MI unchanged, state vectors and RDM entries not).
-        - Nodes must be integers $0,\dots,N-1$. Fewer than 4 link ends is allowed
-          (open slots); use `check_four_valent` for a closed 4-valent graph.
+        - Nodes must be integers $0,\dots,N-1$.
 
     Usage example:
         >>> edges_to_pairs([(0, 1), (0, 4), (0, 3), (0, 2), (1, 2), (1, 4), (1, 3), (2, 4), (2, 3), (3, 4)])
@@ -121,6 +142,10 @@ def edges_to_pairs(edges: list[tuple[int, int]], N: int = None) -> list[tuple[in
                 raise ValueError(f"node {x} has more than 4 link ends (edge {tuple(e)}); "
                                  "a spin-network node is 4-valent")
         pairs.append((p, q))
+    short = {v: c for v, c in enumerate(counter) if c < 4}
+    if short:
+        raise ValueError(f"nodes with fewer than 4 link ends: {short}; open spin "
+                         "networks (free links) are not supported")
     return pairs
 
 
@@ -170,8 +195,11 @@ def get_network(link_states: list[np.ndarray], pairs: list[tuple[int, int]],
     Returns:
         qtn.TensorNetwork: Tensor network for $|\Psi\rangle$ (un-normalised), open
             indices `k0..k{N-1}`; node tensors are tagged `str(i)` and `'i'`, link
-            tensors `'gh'` (plus `HOLONOMY_TAG` if not flat). Slots left unconnected
-            stay open as `m{i}_{slot+1}`.
+            tensors `'gh'` (plus `HOLONOMY_TAG` if not flat).
+
+    Raises:
+        ValueError: unless `pairs` uses every leg $0,\dots,4N-1$ exactly once:
+            open slots (free links) are not supported.
 
     Caveats:
         - With simplify=True and non-flat links the link tensors are merged
@@ -182,6 +210,12 @@ def get_network(link_states: list[np.ndarray], pairs: list[tuple[int, int]],
     '''
     if N is None:
         N = len(link_states) // 2
+    legs = sorted(int(x) for pq in pairs for x in pq)
+    if legs != list(range(4 * N)):
+        free = sorted(set(range(4 * N)) - set(legs))
+        raise ValueError(f"the links must use every leg 0..{4 * N - 1} exactly once "
+                         f"(unconnected legs: {free[:8]}{'...' if len(free) > 8 else ''}); "
+                         "open spin networks (free links) are not supported")
     iotas = [qtn.Tensor(data=iota,
                         inds=['k' + str(i), 'm' + str(i) + '_1', 'm' + str(i) + '_2',
                               'm' + str(i) + '_3', 'm' + str(i) + '_4'],
@@ -583,7 +617,7 @@ def get_path_optimizer():
 def contract_state(net: qtn.TensorNetwork, check: bool = True) -> qtn.Tensor:
     r'''
     Contract $|\Psi\rangle$ ONCE into a single normalised dense Tensor over the outer
-    indices `k0..k_{N-1}` (and any boundary legs). $O(2^N)$ memory -- for small/
+    indices `k0..k_{N-1}`. $O(2^N)$ memory -- for small/
     moderate N only -- but once built, every reduced density matrix is a trivial
     two-tensor trace against it. Re-using this single contraction is dramatically
     faster than re-contracting the doubled network per RDM, so it is the default
@@ -600,11 +634,12 @@ def contract_state(net: qtn.TensorNetwork, check: bool = True) -> qtn.Tensor:
 
     Returns:
         qtn.Tensor: the unit-norm state, one index per outer index of `net`
-            (`k0..k{N-1}`, plus open boundary legs), in quimb's index order.
+            (`k0..k{N-1}`), in quimb's index order.
 
     Raises:
-        ValueError: with check=True, if the state of a network with holonomies
-            vanishes.
+        ValueError: if `net` has open indices other than the node qubits
+            `k{i}` (open spin networks are not supported); with check=True, if
+            the state of a network with holonomies vanishes.
 
     Caveats:
         - Memory and time grow as $2^N$ (state plus contraction intermediates;
@@ -613,6 +648,7 @@ def contract_state(net: qtn.TensorNetwork, check: bool = True) -> qtn.Tensor:
           by index name (rho_from_state does) or sort with index_sort_key.
         - A simplified holonomy network cannot be checked: it only warns.
     '''
+    _check_closed(net.outer_inds())
     psi = net ^ ...
     norm2 = psi.H @ psi
     if check:
@@ -637,10 +673,13 @@ def rho_from_state(psi: qtn.Tensor, keep: list[int]) -> np.ndarray:
             row/col ordered by sorted node index (lowest node = most significant
             qubit); unit trace if `psi` is normalised.
 
+    Raises:
+        ValueError: if `psi` has an index other than the node qubits `k{i}`
+            (open spin networks are not supported).
+
     Caveats:
         - The order of `keep` is ignored: positions always follow sorted node
           labels, whatever order the nodes were passed in.
-        - Every outer index not kept, including open boundary legs, is traced.
         - Each call costs $O(2^N)$ on the dense state; the result is dense, so
           keep k small.
         - Each call also copies the state into node order. For many RDMs of one
@@ -656,21 +695,20 @@ def _sorted_state(psi: qtn.Tensor) -> tuple:
 
     Args:
         psi (qtn.Tensor): dense state from contract_state, with open indices
-            `k0..k{N-1}` and possibly open boundary legs.
+            `k0..k{N-1}`.
 
     Returns:
         tuple: `(S, dims, pos)`. `S` is the state as a flat array, C-ordered over
-            the qubit indices in node order followed by every other open index;
-            `dims` lists the qubit dimensions in that order, then the product of
-            the other dimensions; `pos` maps a node label to its position in
-            `dims`.
+            the qubit indices in node order; `dims` lists the qubit dimensions
+            in that order; `pos` maps a node label to its position in `dims`.
+
+    Raises:
+        ValueError: if `psi` has an index other than the node qubits `k{i}`.
     '''
-    qubits = sorted((ix for ix in psi.inds if re.fullmatch(r'k\d+', ix)),
-                    key=index_sort_key)
-    rest = [ix for ix in psi.inds if ix not in qubits]
-    data = psi.transpose(*qubits, *rest).data
+    _check_closed(psi.inds)
+    qubits = sorted(psi.inds, key=index_sort_key)
+    data = psi.transpose(*qubits).data
     dims = [psi.ind_size(ix) for ix in qubits]
-    dims.append(int(np.prod([psi.ind_size(ix) for ix in rest], dtype=np.int64)))
     pos = {int(ix[1:]): i for i, ix in enumerate(qubits)}
     return np.ascontiguousarray(data).reshape(-1), dims, pos
 
@@ -771,13 +809,14 @@ def get_state_tensor(network: qtn.TensorNetwork, normalize: bool = True) -> np.n
             network with holonomies, check that it does not vanish). Default True.
 
     Returns:
-        np.ndarray: flat state vector of length $2^n$ ($n$ = number of outer
-            indices), qubits ordered by the outer index names sorted
-            NUMERICALLY (`k0, k1, ..., k9, k10, ...`; see `index_sort_key`), i.e.
-            by node label -- not lexicographically; `k0` is the most significant.
+        np.ndarray: flat state vector of length $2^N$, qubits ordered by the
+            outer index names sorted NUMERICALLY (`k0, k1, ..., k9, k10, ...`;
+            see `index_sort_key`), i.e. by node label -- not lexicographically;
+            `k0` is the most significant.
 
     Raises:
-        ValueError: with normalize=True, if the state of a network with
+        ValueError: if the network has open indices other than the node
+            qubits `k{i}`; with normalize=True, if the state of a network with
             holonomies vanishes.
 
     Caveats:
@@ -786,6 +825,7 @@ def get_state_tensor(network: qtn.TensorNetwork, normalize: bool = True) -> np.n
         - The vector depends on the slot assignment: it matches a circuit's
           state only for a network built with that circuit's `spec["pairs"]`.
     '''
+    _check_closed(network.outer_inds())
     nodes = sorted(network.outer_inds(), key=index_sort_key)
     state = (network ^ ...).to_dense(nodes)
     if normalize:
@@ -795,8 +835,7 @@ def get_state_tensor(network: qtn.TensorNetwork, normalize: bool = True) -> np.n
     return state
 
 
-def _doubled_network(net: qtn.TensorNetwork, keep: list[int],
-                     keep_boundary: list[int] = None) -> tuple:
+def _doubled_network(net: qtn.TensorNetwork, keep: list[int]) -> tuple:
     r'''
     The ket-bra network whose contraction is the RDM of `keep` (see
     partial_trace, which uses it, as does the cost estimate of
@@ -806,29 +845,29 @@ def _doubled_network(net: qtn.TensorNetwork, keep: list[int],
     Args:
         net (qtn.TensorNetwork): network for $|\Psi\rangle$.
         keep (list[int]): kept node indices.
-        keep_boundary (list[int]): kept boundary-link indices `m{i}_4`.
 
     Returns:
         tuple: `(tn, row, col)`: the doubled network and its open row and
             column indices; the output indices are `row + col`.
+
+    Raises:
+        ValueError: if `net` has open indices other than the node qubits
+            `k{i}` (open spin networks are not supported).
     '''
+    _check_closed(net.outer_inds())
     keep = sorted(keep)
-    keep_b = sorted(keep_boundary) if keep_boundary else []
     bra = net.conj()
     # Rename the bra's inner bonds so its internal structure does not contract
     # against the ket's; only shared *outer* (traced) legs remain to be summed.
     bra = bra.reindex({ix: ix + '_b' for ix in net.inner_inds()})
     # Kept legs get a distinct open index on the bra; traced legs keep the shared name.
-    remap = {f'k{i}': f'k{i}_b' for i in keep}
-    remap.update({f'm{i}_4': f'm{i}_4_b' for i in keep_b})
-    bra = bra.reindex(remap)
-    row = [f'k{i}' for i in keep] + [f'm{i}_4' for i in keep_b]
-    col = [f'k{i}_b' for i in keep] + [f'm{i}_4_b' for i in keep_b]
+    bra = bra.reindex({f'k{i}': f'k{i}_b' for i in keep})
+    row = [f'k{i}' for i in keep]
+    col = [f'k{i}_b' for i in keep]
     return net & bra, row, col
 
 
-def partial_trace(net: qtn.TensorNetwork, keep: list[int],
-                  keep_boundary: list[int] = None, optimize=None,
+def partial_trace(net: qtn.TensorNetwork, keep: list[int], optimize=None,
                   ask_before_contract: bool = False, progbar: bool = False,
                   check: bool = True) -> np.ndarray:
     r'''
@@ -842,10 +881,8 @@ def partial_trace(net: qtn.TensorNetwork, keep: list[int],
     bonds of the bra are renamed first, so only the traced physical legs connect.
 
     Args:
-        net (qtn.TensorNetwork): network for $|\Psi\rangle$ with outer indices `k0..k_{N-1}`
-            (and `m{i}_4` for any open boundary links).
+        net (qtn.TensorNetwork): network for $|\Psi\rangle$ with outer indices `k0..k_{N-1}`.
         keep (list[int]): node indices whose intertwiner (qubit) index is kept.
-        keep_boundary (list[int]): open boundary-link indices `m{i}_4` to keep (if any).
         optimize (str, cotengra optimizer or path): contraction path
             (default: get_path_optimizer()); an explicit path (a sequence of
             index pairs, e.g. `tree.get_path()` of a tree for the same
@@ -861,13 +898,13 @@ def partial_trace(net: qtn.TensorNetwork, keep: list[int],
 
     Returns:
         np.ndarray: reduced density matrix, un-normalised (trace = $\langle\Psi|\Psi\rangle$),
-            shape `(2**m, 2**m)` with $m$ = `len(keep) + len(keep_boundary)`; rows
-            ordered by sorted node index (lowest = most significant), then by
-            sorted boundary index.
+            shape `(2**m, 2**m)` with $m$ = `len(keep)`; rows ordered by sorted
+            node index (lowest = most significant).
 
     Raises:
-        ValueError: with check=True, if the state of a network with holonomies
-            vanishes.
+        ValueError: if `net` has open indices other than the node qubits
+            `k{i}` (open spin networks are not supported); with check=True, if
+            the state of a network with holonomies vanishes.
 
     Caveats:
         - The result is NOT normalised: divide by its trace (entropy_from_rho
@@ -877,14 +914,13 @@ def partial_trace(net: qtn.TensorNetwork, keep: list[int],
           check=False (as entropy._rho_fn does). A simplified holonomy
           network cannot be checked: it only warns.
         - ask_before_contract blocks on input(): do not use it non-interactively.
-        - Only `m{i}_4` boundary legs can be kept; every other outer index not
-          kept is traced. The order of `keep` is ignored.
+        - The order of `keep` is ignored.
         - Cost is exponential in the contraction width of the doubled network,
           not in N: cheap on rings and tori, not on high-treewidth graphs.
     '''
     if optimize is None:
         optimize = get_path_optimizer()
-    tn, row, col = _doubled_network(net, keep, keep_boundary)
+    tn, row, col = _doubled_network(net, keep)
     out = tuple(row) + tuple(col)
 
     if progbar:

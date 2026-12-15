@@ -91,8 +91,8 @@ def entropy_from_state(psi: qtn.Tensor, keep: list[int], base: float = 2) -> flo
     return entropy_from_rho(rho_from_state(psi, keep), base)
 
 
-def entropy(net: qtn.TensorNetwork, nodes: list[int], boundary: list[int] = None,
-            base: float = 2, optimize=None, ask_before_contract: bool = False, progbar: bool = False) -> float:
+def entropy(net: qtn.TensorNetwork, nodes: list[int],
+            base: float = 2, optimize=None,ask_before_contract: bool = False, progbar: bool = False) -> float:
     r"""
     Von Neumann entropy of the reduced state on `nodes`, contracting the reduced
     density matrix directly from the network (no dense $2^N$ state). For computing
@@ -102,7 +102,6 @@ def entropy(net: qtn.TensorNetwork, nodes: list[int], boundary: list[int] = None
     Args:
         net (qtn.TensorNetwork): network for $|\Psi\rangle$ (see network.partial_trace).
         nodes (list[int]): subsystem (node) indices.
-        boundary (list[int]): boundary link indices to include (if any).
         base (float): logarithm base (default: 2, i.e. bits).
         optimize (str or cotengra optimizer): contraction path
             (default: get_path_optimizer()).
@@ -122,12 +121,11 @@ def entropy(net: qtn.TensorNetwork, nodes: list[int], boundary: list[int] = None
         - On a network with holonomies every call does one extra contraction
           for the vanishing check (partial_trace's check=True).
     """
-    rho = partial_trace(net, nodes, keep_boundary=boundary, optimize=optimize, ask_before_contract=ask_before_contract, progbar=progbar)
+    rho = partial_trace(net, nodes, optimize=optimize, ask_before_contract=ask_before_contract, progbar=progbar)
     return entropy_from_rho(rho, base)
 
 
 def mutual_info(net: qtn.TensorNetwork, nodesA: list[int], nodesB: list[int],
-                boundaryA: list[int] = None, boundaryB: list[int] = None,
                 optimize=None) -> float:
     r'''
     Mutual information $I(A{:}B) = S(A) + S(B) - S(AB)$ between two subsystems.
@@ -136,8 +134,6 @@ def mutual_info(net: qtn.TensorNetwork, nodesA: list[int], nodesB: list[int],
         net (qtn.TensorNetwork): network for $|\Psi\rangle$ (see network.partial_trace).
         nodesA (list[int]): node indices of subsystem A.
         nodesB (list[int]): node indices of subsystem B.
-        boundaryA (list[int]): boundary link indices of subsystem A.
-        boundaryB (list[int]): boundary link indices of subsystem B.
         optimize (str or cotengra optimizer): contraction path
             (default: get_path_optimizer()).
 
@@ -155,14 +151,9 @@ def mutual_info(net: qtn.TensorNetwork, nodesA: list[int], nodesB: list[int],
         - A and B must be disjoint; this is not checked. Bits only (no base
           argument); ask_before_contract/progbar are not exposed.
     '''
-    if boundaryA is None:
-        boundaryA = []
-    if boundaryB is None:
-        boundaryB = []
-    return (entropy(net, nodesA, boundary=boundaryA, optimize=optimize)
-            + entropy(net, nodesB, boundary=boundaryB, optimize=optimize)
-            - entropy(net, nodesA + nodesB, boundary=boundaryA + boundaryB,
-                      optimize=optimize))
+    return (entropy(net, nodesA, optimize=optimize)
+            + entropy(net, nodesB, optimize=optimize)
+            - entropy(net, nodesA + nodesB, optimize=optimize))
 
 
 def _choose_dense(net: qtn.TensorNetwork, N: int, subsets, optimize) -> tuple[bool, dict]:

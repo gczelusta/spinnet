@@ -1425,7 +1425,7 @@ def test_edges_to_pairs_rejects_overflow_and_bad_labels():
     assert _raises(ValueError, sn.edges_to_pairs, [(0, 0)] * 3, N=1)
     assert _raises(IndexError, sn.edges_to_pairs, [(0, 2)], N=2)
     assert _raises(IndexError, sn.edges_to_pairs, [(-1, 0)], N=2)
-    assert sn.edges_to_pairs([(0, 1)], N=2) == [(0, 4)]           # open slots are fine
+    assert _raises(ValueError, sn.edges_to_pairs, [(0, 1)], N=2)  # open slots: unsupported
 
 
 def test_holonomy_given_twice_raises():
@@ -1689,26 +1689,60 @@ def test_disconnected_graphs():
     assert max(abs(mh[e] - mc[e]) for e in mh) < 1e-10
 
 
-def test_rho_from_state_node_order_and_boundary_legs():
+def test_rho_from_state_node_order():
     """The node-ordered dense trace equals an explicit einsum, for a state with
-    shuffled index order and an open boundary leg (traced)."""
+    shuffled index order; an index other than k{i} (an open leg) raises."""
     import quimb.tensor as qtn
     rng = np.random.default_rng(7)
-    inds = ['k3', 'm1_4', 'k0', 'k10', 'k2', 'k1']          # unsorted on purpose
-    shape = (2, 3, 2, 2, 2, 2)
+    inds = ['k3', 'k0', 'k10', 'k2', 'k1']                  # unsorted on purpose
+    shape = (2, 2, 2, 2, 2)
     data = rng.normal(size=shape) + 1j * rng.normal(size=shape)
     psi = qtn.Tensor(data / np.linalg.norm(data), inds=inds)
-    # Explicit reference: move the qubits to node order, boundary leg last.
-    order = ['k0', 'k1', 'k2', 'k3', 'k10', 'm1_4']
+    # Explicit reference: move the qubits to node order.
+    order = ['k0', 'k1', 'k2', 'k3', 'k10']
     A = psi.transpose(*order).data
     letters = 'abcde'
     for keep in ([0], [10], [1, 3], [0, 2, 10], [3, 10]):
         pos = [[0, 1, 2, 3, 10].index(k) for k in keep]
-        ket = ''.join(letters[i] if i not in pos else letters[i].upper() for i in range(5)) + 'z'
-        bra = ''.join(letters[i] if i not in pos else 'VWXYZ'[i] for i in range(5)) + 'z'
+        ket = ''.join(letters[i] if i not in pos else letters[i].upper() for i in range(5))
+        bra = ''.join(letters[i] if i not in pos else 'VWXYZ'[i] for i in range(5))
         out = ''.join(letters[i].upper() for i in pos) + ''.join('VWXYZ'[i] for i in pos)
         ref = np.einsum(f'{ket},{bra}->{out}', A, A.conj()).reshape(2 ** len(keep), -1)
         assert np.allclose(sn.rho_from_state(psi, keep), ref, atol=1e-13)
+    open_psi = qtn.Tensor(rng.normal(size=(2, 3, 2)), inds=['k0', 'm1_4', 'k1'])
+    assert _raises(ValueError, sn.rho_from_state, open_psi, [0])
+
+
+def test_open_networks_rejected():
+    """Only closed networks are supported: every entry point that builds or
+    traces a network rejects free links (unconnected slots)."""
+    import quimb.tensor as qtn
+    G = nx.complete_graph(5)
+    G.remove_edge(0, 1)                                  # nodes 0, 1: one free leg each
+    assert _raises(ValueError, sn.edges_to_pairs, G.edges(), N=5)
+    assert _raises(ValueError, sn.flat_network, G)
+    assert _raises(ValueError, sn.holonomy_network, G)
+    pairs = [(0, 8), (1, 12), (2, 16), (4, 9), (5, 13), (6, 17), (10, 14), (11, 18), (15, 19)]
+    assert _raises(ValueError, sn.get_network, [sn.singlet()] * 9, pairs, sn.get_iota(), N=5)
+    # a hand-built network with an open leg is refused when traced
+    iota = sn.get_iota()
+    t = [qtn.Tensor(iota, inds=[f'k{i}'] + [f'm{i}_{s}' for s in range(1, 5)]) for i in range(2)]
+    links = [qtn.Tensor(sn.singlet(), inds=[f'm0_{s}', f'm1_{s}']) for s in (1, 2, 3)]
+    net = qtn.TensorNetwork(t + links)                   # m0_4, m1_4 left open
+    assert _raises(ValueError, sn.partial_trace, net, [0])
+    assert _raises(ValueError, sn.contract_state, net)
+    assert _raises(ValueError, sn.get_state_tensor, net)
+    assert _raises(ValueError, sn.mutual_information_structure, net, nx.Graph([(0, 1)]))
+    assert _raises(ValueError, sn.build_circuit, G)
+    try:
+        from spinnet import engine
+    except ImportError:
+        print("  (sympy missing: SpinNetwork check skipped)")
+        return
+    from sympy import S
+    E = list(G.edges())
+    assert _raises(ValueError, engine.SpinNetwork, E, [S(1) / 2] * len(E),
+                   [engine.Holonomy(S(1) / 2, 1, 0)] * len(E))
 
 
 def test_auto_strategy():
