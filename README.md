@@ -222,8 +222,10 @@ PennyLane installed.
   (`edges_to_pairs`).
 - Graphs may be simple (`nx.Graph`) or multigraphs (`nx.MultiGraph`) with
   parallel links and self-loops; every node must be 4-valent (a self-loop counts
-  twice). A self-loop occupies two slots of its node. MI and RDMs are reported
-  for pairs of *distinct* nodes, each pair once however many links join it
+  twice). Graphs must be closed: open spin networks, with links that have a free
+  end, are not supported, and every builder raises `ValueError` for them. A
+  self-loop occupies two slots of its node. MI and RDMs are reported for pairs
+  of *distinct* nodes, each pair once however many links join it
   (`adjacent_pairs`); symmetry reduction uses the automorphisms of the
   multigraph (they must preserve link multiplicities and loops). RDM files store
   a simple graph as graph6 and a multigraph as its link list. The circuit
