@@ -1,6 +1,6 @@
 [project]
 name = "spinnet"
-version = "0.1.0"
+version = "0.1.1"
 description = "Exact quantum-information and quantum-geometry structure of spin-network states (LQG): mutual information, entanglement and tetrahedron geometry via tensor networks and graph-symmetry reduction"
 readme = "README.md"
 license = "MIT"

@@ -72,7 +72,7 @@ from .viz import (draw_mi_graph, draw_pair_structure, draw_region_structure, mi_
                   pair_stats,
                   pair_structure_to_json, stats_of_mi)
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "get_iota", "singlet",

@@ -14,7 +14,7 @@ With `uv`, from another project:
 
 ```bash
 uv add --editable /path/to/spinnet          # live-editable path dependency
-uv add /path/to/spinnet/dist/spinnet-0.1.0-py3-none-any.whl   # frozen wheel
+uv add /path/to/spinnet/dist/spinnet-0.1.1-py3-none-any.whl   # frozen wheel
 ```
 
 ## Platform notes
