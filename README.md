@@ -32,11 +32,11 @@ symmetry"* (Czelusta, in preparation) and reproduces all of its numerics.
 - **Symmetry reduction.** Reduced states on automorphism-equivalent node sets
   are unitarily equivalent, so entropies are constant on orbits of
   $\mathrm{Aut}(\Gamma)$: the `*_symmetric` functions compute **one RDM per
-  pair-orbit** (found via `nauty`) and broadcast — $O(\#\text{orbits})$
+  pair-orbit** (found via `nauty`) and broadcast — $`O(\#\text{orbits})`$
   contractions, i.e. $O(1)$ on vertex-/edge-transitive graphs. Exact, and it
   degrades gracefully to the plain scan for asymmetric graphs.
 - **Pair RDMs only.** The single-node states are never contracted separately:
-  $\rho_a = \mathrm{Tr}_b\,\rho_{ab}$ is a trace of a $4\times4$ matrix. That
+  $`\rho_a = \mathrm{Tr}_b\,\rho_{ab}`$ is a trace of a $4\times4$ matrix. That
   removes $N$ (resp. one per node-orbit) contractions — up to $2\times$ faster
   on a vertex- and edge-transitive graph, where the whole MI structure is now a
   **single** contraction.
