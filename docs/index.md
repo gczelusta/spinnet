@@ -70,4 +70,5 @@ optional `kahypar` extra). spinnet's own files stay MIT, but a redistribution
 that bundles spinnet with pynauty or kahypar must comply with the GPL. The
 README lists the license of every dependency.
 
-Repository URL and Zenodo DOI: TODO. Until then, cite the paper draft.
+Source code: <https://github.com/gczelusta/spinnet>. Zenodo DOI: TODO. Until
+then, cite the paper draft.

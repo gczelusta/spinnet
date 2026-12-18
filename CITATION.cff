@@ -13,6 +13,8 @@ authors:
     email: grzegorz.czelusta@uj.edu.pl
     affiliation: "Jagiellonian University"
 version: 0.1.0
+repository-code: "https://github.com/gczelusta/spinnet"
+url: "https://gczelusta.github.io/spinnet/"
 license: MIT
 keywords:
   - loop quantum gravity
@@ -20,5 +22,5 @@ keywords:
   - mutual information
   - tensor networks
   - entanglement
-# TODO before release: repository-code, doi (Zenodo), date-released, and a
+# TODO before release: doi (Zenodo), date-released, and a
 # preferred-citation block pointing to the CPC article once accepted.

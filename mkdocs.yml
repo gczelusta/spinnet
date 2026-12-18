@@ -4,9 +4,9 @@ site_description: >-
   spin-network states (LQG) via tensor networks and graph-symmetry reduction.
 site_author: Grzegorz Czelusta
 copyright: Copyright &copy; 2026 Grzegorz Czelusta. Released under the MIT license.
-site_url: https://gczelusta.github.io/spinnet-mi/
-repo_url: https://github.com/gczelusta/spinnet-mi
-repo_name: gczelusta/spinnet-mi
+site_url: https://gczelusta.github.io/spinnet/
+repo_url: https://github.com/gczelusta/spinnet
+repo_name: gczelusta/spinnet
 edit_uri: edit/main/docs/
 
 theme:

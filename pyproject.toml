@@ -29,6 +29,11 @@ dependencies = [
     "matplotlib>=3.8",
 ]
 
+[project.urls]
+Homepage = "https://github.com/gczelusta/spinnet"
+Documentation = "https://gczelusta.github.io/spinnet/"
+Repository = "https://github.com/gczelusta/spinnet"
+
 [project.optional-dependencies]
 # General symbolic engine (spinnet.engine): arbitrary spins and holonomies.
 engine = ["sympy>=1.12"]

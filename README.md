@@ -310,9 +310,11 @@ against a results file and reports how often it picks the faster path.
 
 ## Documentation
 
-MkDocs site (guide + full API reference generated from the docstrings):
+MkDocs site (guide + full API reference generated from the docstrings),
+published at <https://gczelusta.github.io/spinnet/>. It is rebuilt and
+deployed by GitHub Actions on every push to `main`.
 
-The docs toolchain is a development dependency group (PEP 735), not a
+To build it locally: the docs toolchain is a development dependency group (PEP 735), not a
 user-facing extra:
 
 ```bash
