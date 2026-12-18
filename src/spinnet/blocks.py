@@ -125,8 +125,9 @@ def circB(wires):
             0, 3, 2.
 
     Caveats:
-        - The slot pattern is interleaved (outgoing slots 0, 3, 2), so no
-          edge-list ordering reproduces it; see `build_circuit`'s `pairs`.
+        - The slot pattern is interleaved (outgoing slots 0, 3, 2); like every
+          block's fixed pattern it is moved to requested slots by
+          `build_circuit(..., pairs=...)`.
         - `wires[1]` must be postselected on $|0\rangle$ afterwards.
     """
     qml.RY(-np.pi, wires=wires[1])
@@ -177,8 +178,9 @@ def circD(wires):
             outgoing link of slot 0.
 
     Caveats:
-        - The incoming slots are reversed (3, 2, 1), an interleaved pattern no
-          edge-list ordering reproduces; see `build_circuit`'s `pairs`.
+        - The incoming slots are reversed (3, 2, 1); like every block's fixed
+          pattern it is moved to requested slots by
+          `build_circuit(..., pairs=...)`.
         - `wires[0]` becomes the k qubit; `wires[1]`, `wires[2]` must be
           postselected on $|0\rangle$.
     """

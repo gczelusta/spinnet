@@ -209,6 +209,8 @@ spec = sn.build_circuit(G)                  # default order: min_width_order(G)
 spec["n_wires"]                             # 12 qubits for K5
 state, p = sn.projected_state(spec)         # p = 0.097222
 psi = sn.circuit_state(G)                   # same state, indexed by node label
+psi = sn.circuit_state(G, pairs=sn.edges_to_pairs(G.edges()))
+                                            # the vector of flat_network(G)
 ```
 
 Qubit count and depth trade off against each other — `p` halves per surplus
@@ -216,13 +218,16 @@ qubit, so shots double — and `sn.metrics`, `sn.min_width_order`,
 `sn.min_depth_order` and `sn.pareto_order` explore that without needing
 PennyLane installed.
 
-> **The circuit's leg pairing is an output.** Blocks B and D consume their
-> incoming links in an interleaved slot order that no edge-list ordering can
-> reproduce, so `build_circuit` assigns the slots and reports them as
+> **Leg slots of the circuit.** Each block takes its incoming links in fixed
+> slots, so by default the slots follow from the topological order and in
+> general match no edge-list ordering; `build_circuit` reports them as
 > `spec["pairs"]`. That is the same physical state `flat_network(G)` builds,
-> but in a different local basis per node: the vectors differ by local
+> but in a different intertwiner basis per node: the vectors differ by local
 > unitaries (fidelity generally well below 1) while every MI agrees to machine
-> precision. Use `get_network(..., spec["pairs"], ...)` to compare vectors.
+> precision. Pass `pairs=sn.edges_to_pairs(G.edges())` (or any other slots) to
+> prepare exactly the vector of `flat_network(G)`, up to a global sign: this
+> appends one one-qubit gate per node and keeps the qubit count and the
+> postselection probability.
 
 ## Conventions
 

@@ -389,7 +389,10 @@ state, p = sn.projected_state(spec) # p = 0.097222, the postselection probabilit
 
 `sn.circuit_state(G)` wraps that up and returns the postselected state as an
 array of shape `(2,)*N` **indexed by node label**, so it can be compared with
-`contract_state(flat_network(G))` directly.
+`contract_state(flat_network(G))` directly. With
+`pairs=sn.edges_to_pairs(G.edges())` it is the same vector, up to a global
+sign; without it, the same state in another intertwiner basis on each node
+(see the warning below).
 
 Choosing the order is a genuine trade-off: qubits cost shots exponentially
 (`p` halves per surplus qubit), depth costs coherence.
@@ -406,15 +409,18 @@ for name, order in (("min width", sn.min_width_order(G)),
 a simulator; only `build_circuit`, `projected_state`, `circuit_state` and
 `circuit_depth` import it.
 
-!!! warning "The circuit's leg pairing is an output, not an input"
-    Blocks B and D take their incoming links in an interleaved slot order that
-    no ordering of an edge list can reproduce. `build_circuit` therefore
-    assigns the slots itself and reports them as `spec["pairs"]`, in the format
-    of `edges_to_pairs`. The state is the same one `flat_network(G)` builds,
-    but in a different local basis on each node qubit: the two state vectors
-    are related by local unitaries and generally have fidelity well below 1,
-    while every MI agrees to machine precision. Compare with
-    `get_network(..., spec["pairs"], ...)` if you want the vectors themselves.
+!!! warning "Leg slots of the circuit"
+    Each block takes its incoming links in fixed slots, so by default the
+    slots follow from the topological order and in general match no ordering
+    of an edge list. `build_circuit` reports them as `spec["pairs"]`, in the
+    format of `edges_to_pairs`. The state is the same one `flat_network(G)`
+    builds, but in a different intertwiner basis on each node qubit: the two
+    state vectors are related by local unitaries and generally have fidelity
+    well below 1, while every MI agrees to machine precision. To get the
+    vector of `flat_network(G)` itself (up to a global sign), pass
+    `pairs=sn.edges_to_pairs(G.edges())`; any other slot assignment works the
+    same way. This appends one one-qubit gate per node (`spec["slot_gates"]`)
+    and changes neither the qubit count nor the postselection probability.
 
 Non-trivial holonomies go in as `build_circuit(G, holonomies={(u, v): U})`,
 with `U` acting on the leg at the target node `v` of the link `u -> v`; where

@@ -18,9 +18,10 @@ print("pentagram (K5):", spec["n_wires"], "qubits |",
 _, p = sn.projected_state(spec)
 print(f"postselection probability = {p:.6f}")
 
-# The compiled state is the state the tensor network contracts, up to the leg
-# relabelling the blocks force -- i.e. up to local unitaries, so the MI agrees
-# exactly. `spec["pairs"]` is the circuit's own leg pairing.
+# The compiled state is the state the tensor network contracts, in the
+# intertwiner basis fixed by the slots the blocks force -- i.e. up to local
+# unitaries, so the MI agrees exactly. `spec["pairs"]` is the circuit's own leg
+# pairing; build_circuit(G, pairs=...) moves the legs to any other slots.
 psi = sn.circuit_state(G).ravel()
 net = sn.get_network([sn.singlet()] * G.number_of_edges(), spec["pairs"],
                      sn.get_iota(), N=5)
@@ -28,6 +29,12 @@ ref = np.asarray(sn.contract_state(net).transpose(
     *[f"k{i}" for i in range(5)]).data).ravel()
 ref /= np.linalg.norm(ref)
 print(f"fidelity(circuit, network from spec['pairs']) = {abs(np.vdot(psi, ref)):.15f}")
+flat = np.asarray(sn.contract_state(sn.flat_network(G)).transpose(
+    *[f"k{i}" for i in range(5)]).data).ravel()
+flat /= np.linalg.norm(flat)
+psi_el = sn.circuit_state(G, pairs=sn.edges_to_pairs(G.edges())).ravel()
+print(f"fidelity(circuit, flat_network): {abs(np.vdot(psi, flat)):.6f} with the "
+      f"compiler's slots, {abs(np.vdot(psi_el, flat)):.15f} with pairs=edge list")
 print("edge MI (all edges equal):",
       f"{np.mean(list(sn.mi_from_graph(G).values())):.6f}\n")
 

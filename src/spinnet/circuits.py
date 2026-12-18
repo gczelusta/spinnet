@@ -6,8 +6,10 @@ Each node becomes one gate block (`spinnet.blocks`) chosen by its in-degree
 $d$ in that order: the block consumes the $d$ wires of the links already built,
 creates `NEW_QUBITS[d]` fresh ones, and leaves `PROJECTIONS[d]` wires to be
 postselected on $|0\rangle$. What survives postselection is the spin-network state on
-the $N$ intertwiner ($k$) qubits -- the same state `spinnet.network.flat_network`
-contracts, so the two can be cross-checked against each other.
+the $N$ intertwiner ($k$) qubits -- the state `spinnet.network.flat_network`
+contracts, in the intertwiner basis fixed by the compiler's leg slots, or in
+the one of any requested slots (`build_circuit(..., pairs=...)`), so the two
+can be cross-checked against each other.
 
 A self-loop is prepared as a singlet on two fresh wires and enters its node's
 block as two incoming legs, so graphs with parallel links and self-loops
@@ -70,8 +72,10 @@ BLOCK_DEPTH = {0: 11, 1: 12, 2: 20, 3: 17, 4: 17}
 #   in_wires / in_slots   block wires carrying incoming links -> their m index
 #   out_wires / out_slots block wires carrying outgoing links -> their m index
 #   k                     block wire carrying the node's internal index k
-# NOTE blocks B and D are interleaved: they are NOT "outgoing legs first", so
-# the slot pattern cannot be reproduced by reordering an edge list.
+# Each block takes incoming links in fixed slots, so the slots follow from the
+# topological order and in general match no ordering of an edge list (even
+# with blocks A, C, E only, e.g. ring(10)); build_circuit(pairs=...) moves them
+# to any requested slots with one one-qubit gate per node.
 LAYOUT = {
     0: dict(name="A", in_wires=[],           in_slots=[],
             out_wires=[1, 2, 3, 4],          out_slots=[0, 1, 2, 3], k=0),
@@ -97,6 +101,77 @@ LOOP_DEPTH = 3
 def _loop_counts(G: nx.Graph) -> dict:
     '''Number of self-loops at each node.'''
     return {v: G.number_of_edges(v, v) for v in G}
+
+
+def _slot_gate(sigma: list) -> np.ndarray:
+    r'''
+    Gate on a node's k qubit that moves its legs to other slots.
+
+    Permuting the legs of the intertwiner maps the two-dimensional intertwiner
+    space to itself, so it acts on the k qubit as a real orthogonal $2\times2$
+    matrix, one of six (the 2-dim irrep of $S_3 = S_4/V_4$): moving the legs
+    changes the intertwiner basis of the node, not the state.
+
+    Args:
+        sigma (list of int): `sigma[c]` is the new slot of the leg now in slot
+            `c`; a permutation of 0..3.
+
+    Returns:
+        np.ndarray: real orthogonal $2\times2$ matrix to apply to the node's k
+            qubit, after which the state is that of the network with each leg
+            in slot `sigma[c]` (checked against `get_network` in the tests).
+    '''
+    from .tensors import get_iota
+    iota = get_iota()
+    moved = iota.transpose([0] + [1 + s for s in sigma]).reshape(2, 16)
+    return moved @ iota.reshape(2, 16).T
+
+
+def _requested_slots(links: list, directed: list, pairs, N: int) -> dict:
+    r'''
+    Validate a requested leg pairing and key it like `build_circuit`'s slots.
+
+    Args:
+        links (list): the links of G in `G.edges()` order (`(u, v)` or
+            `(u, v, key)`).
+        directed (list): the same links oriented along the compilation order.
+        pairs (list of tuple of int): one `(leg, leg)` per link, aligned with
+            `links`, `leg = 4*node + slot`. For a link between distinct nodes
+            the two legs may come in either order; for a self-loop the first
+            leg is the source end and the second the target end.
+        N (int): number of nodes.
+
+    Returns:
+        dict: `{(directed link, node): slot}`; for a self-loop the value is
+            `(source slot, target slot)`.
+
+    Raises:
+        ValueError: if `pairs` has the wrong length, does not use every leg
+            `0..4N-1` exactly once, or puts a leg at a node the link does not
+            touch.
+    '''
+    pairs = [tuple(int(x) for x in p) for p in pairs]
+    if len(pairs) != len(links) or any(len(p) != 2 for p in pairs):
+        raise ValueError(f"pairs must hold one (leg, leg) pair per link, "
+                         f"{len(links)} in all, aligned with G.edges()")
+    if sorted(x for p in pairs for x in p) != list(range(4 * N)):
+        raise ValueError(f"pairs must use every leg 0..{4 * N - 1} exactly once")
+    target = {}
+    for e, d, (a, b) in zip(links, directed, pairs):
+        u, v = e[0], e[1]
+        if u == v:
+            if a // 4 != u or b // 4 != u:
+                raise ValueError(f"pairs entry {(a, b)} does not match the "
+                                 f"self-loop {e}")
+            target[(d, u)] = (a % 4, b % 4)
+            continue
+        if (a // 4, b // 4) == (v, u):
+            a, b = b, a
+        if (a // 4, b // 4) != (u, v):
+            raise ValueError(f"pairs entry {(a, b)} does not match the link {e}")
+        target[(d, u)] = a % 4
+        target[(d, v)] = b % 4
+    return target
 
 
 def indegrees(G: nx.Graph, order: list) -> dict:
@@ -364,14 +439,21 @@ def pareto_order(G: nx.Graph, lam: float, iterations: int = 40000,
 # --------------------------------------------------------------------------
 
 def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
-                  blocks=None) -> dict:
+                  blocks=None, pairs: list = None) -> dict:
     r'''
     Compile the graph into a PennyLane circuit.
 
-    `pairs` is an OUTPUT, not an input. The slot pattern demanded by blocks B
-    and D is interleaved and cannot be produced by any ordering of an edge
-    list, so the slots are assigned here and reported; feeding them to
-    `spinnet.get_network` builds the tensor network of the same state.
+    Each block takes its incoming links in fixed slots and puts its outgoing
+    links in the others (`LAYOUT`), so by default the slots follow from the
+    topological order and in general match no ordering of an edge list. They
+    are reported as `pairs`; feeding them to `spinnet.get_network` builds the
+    tensor network of the same state. Pass `pairs` to prepare the state with
+    any other slot assignment, for example `edges_to_pairs(G.edges())`, the
+    one of `flat_network(G)` and `holonomy_network(G, ...)`: moving legs
+    between slots only changes the intertwiner basis of a node, so one fixed
+    one-qubit gate on each node's k wire, appended after all blocks, does it
+    (`slot_gates`). The wire count and the postselection probability are
+    unchanged.
 
     A self-loop at node $v$ is prepared as the singlet
     $(|01\rangle - |10\rangle)/\sqrt2$ on two fresh wires (Pauli-$X$ on both,
@@ -409,6 +491,13 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
             a module with functions `circA`..`circE`, each called as
             `f(wires=[...])`; default None uses `spinnet.blocks` (needs
             PennyLane).
+        pairs (list of tuple of int): leg slots of the state to prepare, one
+            `(leg, leg)` pair per link aligned with `G.edges()` (with keys for
+            a MultiGraph), `leg = 4*node + slot`, as `edges_to_pairs` returns
+            them. The two legs of a link between distinct nodes may come in
+            either order; for a self-loop the second leg is the target end,
+            where its holonomy acts. Default None keeps the compiler's own
+            slots and adds no gates.
 
     Returns:
         dict: with keys n_wires (total qubit count), res (wires carrying the k
@@ -423,24 +512,36 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
             `(source slot, target slot)`), plan (list of `(block letter,
             wires, node)` in `order`), directed (links oriented along
             `order`, `(u, v)` or `(u, v, key)`; a self-loop keeps its
-            orientation) and loop_wires (`{loop: (source wire, target
+            orientation), loop_wires (`{loop: (source wire, target
             wire)}`, the two wires its singlet is prepared on; empty without
-            self-loops).
+            self-loops) and slot_gates (`{node: 2x2 real orthogonal matrix}`,
+            the one-qubit gates appended on the k wires for the requested
+            `pairs`; nodes whose gate is the identity are left out, and the
+            dict is empty when `pairs` is None).
 
     Raises:
         ValueError: if G is not 4-valent with nodes labelled 0..N-1
             (`network.check_four_valent`; open spin networks are not
             supported), for a holonomy key that matches no link, a bare `(u, v)` key on parallel links, or a value that is
-            not a $2\times 2$ unitary (see `network._resolve_holonomies`).
+            not a $2\times 2$ unitary (see `network._resolve_holonomies`);
+            if `pairs` has the wrong length, does not use every leg
+            `0..4N-1` once, or puts a leg at a node its link does not touch.
         ImportError: if `blocks` is None and PennyLane is not installed.
 
     Caveats:
-        - The leg slots come from the interleaved `LAYOUT` of blocks B and D, so
-          the state equals `flat_network(G)` only up to local unitaries: every
-          MI agrees, state vectors do not.
-        - To compare vectors, build `get_network(links, spec["pairs"], iota)`
-          with `links` ordered as `spec["directed"]` (`singlet @ h.T` where a
-          holonomy acts).
+        - Without `pairs`, the state equals `flat_network(G)` only up to local
+          unitaries (a change of intertwiner basis on each node): every MI
+          agrees, state vectors do not.
+        - The prepared state equals `get_network(links, spec["pairs"], iota)`
+          exactly, with `links` ordered and oriented as `spec["directed"]`
+          (`singlet @ h.T` where a holonomy acts). With
+          `pairs=edges_to_pairs(G.edges())` it equals `flat_network(G)` or
+          `holonomy_network(G, holonomies)` up to the global sign $(-1)^r$,
+          $r$ the number of links that `order` orients against `G.edges()`
+          (reversing a link flips the sign of its link matrix).
+        - `metrics` does not count the slot gates: at most one one-qubit gate
+          per node, at the end of its k wire (`circuit_depth` includes them
+          when given the same `pairs`).
         - The `proj` wires must be postselected on $|0\rangle$; the full register is
           not the spin-network state.
     '''
@@ -549,12 +650,35 @@ def build_circuit(G: nx.Graph, order: list = None, holonomies: dict = None,
             return 4 * e[0] + s_src, 4 * e[0] + s_tgt
         return 4 * e[0] + slot[(e, e[0])], 4 * e[1] + slot[(e, e[1])]
 
+    # Requested slots: one fixed one-qubit gate per node on its k wire, after
+    # all blocks, re-expresses the state in the requested intertwiner basis.
+    slot_gates = {}
+    if pairs is not None:
+        target = _requested_slots(links, directed, pairs, G.number_of_nodes())
+        sigma = {v: [None] * 4 for v in G}
+        for (e, v), c in slot.items():
+            t = target[(e, v)]
+            for cs, ts in (zip(c, t) if e[0] == e[1] else [(c, t)]):
+                sigma[v][cs] = ts
+        for v in order:
+            g = _slot_gate(sigma[v])
+            if not np.allclose(g, np.eye(2), atol=1e-12):
+                slot_gates[v] = g
+        slot = target
+
+    def circuit_with_slot_gates():
+        import pennylane as qml
+        circuit()
+        for v, g in slot_gates.items():
+            qml.QubitUnitary(g, wires=k_wire[v])
+
     pairs = [legs(e) for e in directed]
 
     return dict(n_wires=next_free, res=[k_wire[v] for v in order], proj=proj,
-                circuit=circuit, pairs=pairs, k_wire=k_wire, types=types,
+                circuit=circuit_with_slot_gates if slot_gates else circuit,
+                pairs=pairs, k_wire=k_wire, types=types,
                 order=order, slot=slot, plan=plan, directed=directed,
-                loop_wires=loop_wires)
+                loop_wires=loop_wires, slot_gates=slot_gates)
 
 
 def _device(n_wires):
@@ -623,16 +747,17 @@ def projected_state(spec: dict) -> tuple:
 
 
 def circuit_state(G: nx.Graph, order: list = None, holonomies: dict = None,
-                  blocks=None) -> np.ndarray:
+                  blocks=None, pairs: list = None) -> np.ndarray:
     '''
     The compiled spin-network state as a tensor indexed by NODE LABEL.
 
     `projected_state` returns the k qubits in compilation order; this
-    transposes them back to node order 0..N-1, so the result is directly
-    comparable (up to a global phase, which no observable depends on) with the
-    contracted network built from the compiler's own leg pairing,
-    `get_network(links, spec["pairs"], iota)`, and with
-    `contract_state(flat_network(G))` only up to local unitaries.
+    transposes them back to node order 0..N-1, so the result equals the
+    contracted network built from the reported leg pairing,
+    `get_network(links, spec["pairs"], iota)`. With
+    `pairs=edges_to_pairs(G.edges())` it equals
+    `contract_state(flat_network(G))` (or `holonomy_network`) up to a global
+    sign; without `pairs`, only up to local unitaries.
 
     Args:
         G (nx.Graph or nx.MultiGraph): closed 4-valent graph, nodes labelled
@@ -642,6 +767,8 @@ def circuit_state(G: nx.Graph, order: list = None, holonomies: dict = None,
         holonomies (dict): see `build_circuit`; default None (flat state).
         blocks (module or dict): see `build_circuit`; default None
             (`spinnet.blocks`).
+        pairs (list of tuple of int): leg slots of the state, see
+            `build_circuit`; default None keeps the compiler's slots.
 
     Returns:
         np.ndarray: normalised array of shape `(2,)*N`, axis $i$ = node $i$.
@@ -651,14 +778,15 @@ def circuit_state(G: nx.Graph, order: list = None, holonomies: dict = None,
         ImportError: if PennyLane is not installed.
 
     Caveats:
-        - The slot assignment differs from `flat_network(G)` (interleaved
-          blocks B and D): MI agrees, but the vectors differ by local unitaries.
+        - Without `pairs` the slot assignment differs from `flat_network(G)`:
+          MI agrees, but the vectors differ by local unitaries.
         - The postselection probability is discarded; call `build_circuit`
           and `projected_state` to get it.
         - Simulates all `n_wires` qubits as a dense state vector (see
           `projected_state`).
     '''
-    spec = build_circuit(G, order=order, holonomies=holonomies, blocks=blocks)
+    spec = build_circuit(G, order=order, holonomies=holonomies, blocks=blocks,
+                         pairs=pairs)
     v, _ = projected_state(spec)
     N = G.number_of_nodes()
     psi = v.reshape([2] * N)
@@ -666,7 +794,8 @@ def circuit_state(G: nx.Graph, order: list = None, holonomies: dict = None,
     return np.transpose(psi, np.argsort(spec["order"]))
 
 
-def circuit_depth(G: nx.Graph, order: list = None, blocks=None) -> int:
+def circuit_depth(G: nx.Graph, order: list = None, blocks=None,
+                  pairs: list = None) -> int:
     '''
     Real depth after expanding into elementary gates (ASAP schedule).
 
@@ -677,6 +806,8 @@ def circuit_depth(G: nx.Graph, order: list = None, blocks=None) -> int:
             `min_width_order(G)`.
         blocks (module or dict): see `build_circuit`; default None
             (`spinnet.blocks`).
+        pairs (list of tuple of int): leg slots, see `build_circuit`; the
+            slot gates they add are counted. Default None.
 
     Returns:
         int: circuit depth in elementary gates.
@@ -692,7 +823,7 @@ def circuit_depth(G: nx.Graph, order: list = None, blocks=None) -> int:
     '''
     import pennylane as qml
     with qml.tape.QuantumTape() as tape:
-        build_circuit(G, order=order, blocks=blocks)["circuit"]()
+        build_circuit(G, order=order, blocks=blocks, pairs=pairs)["circuit"]()
     t = {}
     for op in tape.operations:
         k = 1 + max((t.get(w, 0) for w in op.wires), default=0)

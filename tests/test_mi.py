@@ -386,6 +386,98 @@ def test_circuit_holonomy_matches_network():
     assert abs(abs(np.vdot(ident.ravel(), sn.circuit_state(G).ravel())) - 1) < 1e-12
 
 
+def test_circuit_requested_pairs():
+    """build_circuit(pairs=...) prepares the state with any requested slots."""
+    from spinnet.circuits import _slot_gate
+    from spinnet.network import _resolve_holonomies
+
+    # Slot permutations act on the k qubit by the 2-dim irrep of S_3 = S_4/V_4.
+    gates = {}
+    for perm in itertools.permutations(range(4)):
+        g = _slot_gate(list(perm))
+        assert np.allclose(g @ g.T, np.eye(2), atol=1e-12)
+        gates.setdefault(tuple(np.round(g, 9).ravel()), []).append(perm)
+    assert len(gates) == 6
+    assert sorted(gates[(1.0, 0.0, 0.0, 1.0)]) == [
+        (0, 1, 2, 3), (1, 0, 3, 2), (2, 3, 0, 1), (3, 2, 1, 0)]
+
+    try:
+        import pennylane  # noqa: F401
+    except ImportError:
+        print("  (pennylane not installed -- requested-pairs test skipped)")
+        return
+
+    rng = np.random.default_rng(11)
+
+    def su2():
+        a, b = rng.normal(size=2) + 1j * rng.normal(size=2)
+        nrm = np.sqrt(abs(a) ** 2 + abs(b) ** 2)
+        a, b = a / nrm, b / nrm
+        return np.array([[a, -np.conj(b)], [b, np.conj(a)]])
+
+    sing = sn.singlet()
+
+    def network_state(G, links, pairs, hol):
+        """Normalised state of get_network with the given link orientation."""
+        mats = [sing if h is None else sing @ np.asarray(h).T
+                for h in _resolve_holonomies(G, hol, links)]
+        N = G.number_of_nodes()
+        net = sn.get_network(mats, pairs, sn.get_iota(), N=N)
+        ks = [f"k{i}" for i in range(N)]
+        psi = np.asarray(sn.contract_state(net).transpose(*ks).data).ravel()
+        return psi / np.linalg.norm(psi)
+
+    loops = nx.MultiGraph([(0, 0), (0, 1), (0, 2), (1, 2), (1, 2), (1, 3),
+                           (2, 3), (3, 3)])
+    # ring(10) compiles with blocks A, C, E only and still matches no edge list.
+    for G in (nx.complete_graph(5), sn.ring(10), loops):
+        N = G.number_of_nodes()
+        links = (list(G.edges(keys=True)) if G.is_multigraph()
+                 else list(G.edges()))
+        req = sn.edges_to_pairs(G.edges())
+        # a random slot assignment besides the edge-list one
+        perm = {v: rng.permutation(4) for v in G}
+        shuffled = [tuple(4 * (x // 4) + perm[x // 4][x % 4] for x in p)
+                    for p in req]
+        for hol in (None, {e: su2() for e in links[:3]}):
+            spec0 = sn.build_circuit(G, holonomies=hol)
+            _, p0 = sn.projected_state(spec0)
+            assert spec0["slot_gates"] == {}
+            for pairs in (req, shuffled):
+                spec = sn.build_circuit(G, holonomies=hol, pairs=pairs)
+                v, p = sn.projected_state(spec)
+                psi = np.transpose(v.reshape([2] * N),
+                                   np.argsort(spec["order"])).ravel()
+                # same wires and postselection probability as without pairs
+                assert spec["n_wires"] == spec0["n_wires"]
+                assert abs(p - p0) < 1e-10
+                assert len(spec["slot_gates"]) <= N
+                # exactly the network built from the reported pairs ...
+                ref = network_state(G, spec["directed"], spec["pairs"], hol)
+                assert np.allclose(psi, ref, atol=1e-10)
+                # ... which is the requested one, up to (-1)^(reversed links)
+                r = sum(d[:2] != e[:2] for d, e in zip(spec["directed"], links))
+                ref = network_state(G, links, pairs, hol)
+                assert np.allclose(psi, (-1) ** r * ref, atol=1e-10)
+        # circuit_state takes pairs too and matches flat_network
+        flat = network_state(G, links, req, None)
+        assert abs(abs(np.vdot(flat, sn.circuit_state(G, pairs=req).ravel())) - 1) < 1e-10
+
+    G = nx.complete_graph(5)
+    req = sn.edges_to_pairs(G.edges())
+    depth0 = sn.circuit_depth(G)
+    assert depth0 <= sn.circuit_depth(G, pairs=req) <= depth0 + 1
+    # two legs swapped between links keep "every leg once" but break the links
+    bad = [(req[0][0], req[1][1]), (req[1][0], req[0][1])] + req[2:]
+    for pairs in (req[:-1], [req[0]] * len(req), bad):
+        try:
+            sn.build_circuit(G, pairs=pairs)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("an invalid pairs list must raise")
+
+
 def test_get_state_tensor_axis_order_at_n_ge_10():
     """Axes of the dense state must follow NODE order, not string order.
 
