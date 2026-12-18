@@ -258,9 +258,10 @@ def mutual_information_structure_symmetric(net: qtn.TensorNetwork, G: nx.Graph,
     Symmetry-reduced exact MI: identical result to
     `entropy.mutual_information_structure`, but uses $\mathrm{Aut}(G)$ to contract only ONE
     representative reduced density matrix per pair-orbit, i.e. $O(\#\text{pair orbits})$
-    contractions instead of one per probed pair. On vertex-/edge-transitive
-    graphs the number of orbits is $O(1)$, so the cost per graph collapses to a
-    single contraction.
+    contractions instead of one per probed pair. For the edges (`full=False`)
+    that is one contraction per edge orbit, so a single contraction on any
+    edge-transitive graph, vertex-transitive or not: the endpoints of the
+    representative edge reach every node orbit.
 
     The single-node states are never contracted separately: $\rho_a = \mathrm{Tr}_b\,\rho_{ab}$
     for any computed pair $(a, b)$, and every node orbit is hit that way, since

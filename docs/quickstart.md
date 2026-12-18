@@ -344,9 +344,7 @@ sn.mi_from_rdms(reps, G=G, full=True)       # (with a full=True reduced set)
     exact for anything spectral (entropy, MI, purity), because an omitted RDM
     is **unitarily equivalent** to its representative — but it is not the same
     matrix, so it gives the wrong answer for the expectation value of a
-    specific operator elsewhere in the orbit. Measured across all 4-regular
-    graphs at $N = 8, 9, 10$: within a node orbit the spectra agree to
-    $6\times10^{-16}$ while the matrices differ by up to $0.35$. For
+    specific operator elsewhere in the orbit. For
     expectation values everywhere, use the default `symmetric=False`.
 
 ## Conventions

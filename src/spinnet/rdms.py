@@ -224,8 +224,8 @@ def rdm_structure(net: qtn.TensorNetwork, G: nx.Graph, full: bool = False,
             edge. Pair representatives are canonical (the lexicographically
             smallest pair of each orbit); the stored single-node RDMs are the
             endpoints of those pairs (plus the smallest node of any orbit no
-            representative touches). So a vertex- and edge-transitive graph
-            gives exactly one pair, its smallest edge (`(0, 1)` if nodes 0 and
+            representative touches). So an edge-transitive graph (vertex-
+            transitive or not) gives exactly one pair, its smallest edge (`(0, 1)` if nodes 0 and
             1 are adjacent), and its two endpoints.
         optimize (str or cotengra optimizer): contraction path for the large-N
             path (default: `get_path_optimizer()`).

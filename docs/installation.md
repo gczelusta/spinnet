@@ -17,25 +17,27 @@ uv add --editable /path/to/spinnet          # live-editable path dependency
 uv add /path/to/spinnet/dist/spinnet-0.1.0-py3-none-any.whl   # frozen wheel
 ```
 
-`pynauty` compiles a C extension; it needs a C compiler if no wheel matches
-your platform (e.g. Linux/ARM).
+## Platform notes
 
-## macOS notes
-
-- The `numba>=0.61` floor in the dependencies is load-bearing: without it,
-  resolvers that pick the newest numpy backtrack into ancient
-  `numba 0.53` / `llvmlite 0.36`, which cannot build on any recent Python
-  ("Cannot install on Python version 3.13.x; only versions >=3.6,<3.10 are
-  supported"). Apple Silicon with a native (arm64) Python then installs from
-  wheels throughout.
-- **Intel Macs** (or an x86_64 Python under Rosetta — check with
-  `python -c "import platform; print(platform.machine())"`): numba/llvmlite
-  stopped shipping Intel macOS wheels after llvmlite 0.45 / numba 0.62.
-  Constrain `llvmlite<0.46` (e.g. `uv add "llvmlite<0.46"` or a pip
-  constraints file); the resolver then selects
-  `llvmlite 0.45.x + numba 0.62.x + numpy 2.3.x`, all available as Intel
-  wheels for Python up to 3.13. Alternatively use conda-forge, which still
-  builds numba for Intel macOS.
+- **A C compiler for `pynauty`.** `pynauty` (the `nauty` bindings, a core
+  dependency) publishes a binary wheel only for CPython 3.12 on x86_64 Linux
+  with glibc ≥ 2.39. Everywhere else, including every Mac, pip or uv builds
+  it from source, which needs a C compiler and `make`: on macOS the Xcode
+  Command Line Tools (`xcode-select --install`), on Debian/Ubuntu
+  `sudo apt install build-essential`. `pynauty` supports only Linux and
+  other Unix systems; on Windows, use WSL.
+- **Intel Macs** (or an x86_64 Python under Rosetta;
+  `python -c "import platform; print(platform.machine())"` prints `x86_64`
+  there and `arm64` on Apple Silicon). `quimb` needs `numba`, and
+  `numba`/`llvmlite` stopped publishing Intel macOS wheels after numba 0.62
+  and llvmlite 0.45. Without a constraint the installer takes the newest
+  release and tries to build `llvmlite` from source, which fails unless a
+  matching LLVM is installed. Use Python ≤ 3.13 and pin `llvmlite<0.46`:
+  `pip install "llvmlite<0.46" .`, or `uv add "llvmlite<0.46"` in a uv
+  project. The resolver then picks numba 0.62.x, llvmlite 0.45.x and
+  numpy 2.3.x, all with Intel wheels. Alternatively, install numba from
+  conda-forge, which still builds it for Intel macOS. Apple Silicon needs
+  nothing special.
 
 ## Tests
 

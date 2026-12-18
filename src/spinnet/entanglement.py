@@ -138,8 +138,8 @@ def concurrence(net: qtn.TensorNetwork, a: int, b: int, optimize=None,
     r'''
     Concurrence of nodes a and b, contracting their reduced density matrix
     directly from the network (no dense $2^N$ state). For many pairs of one state
-    prefer `concurrence_structure`, which contracts the state once below the
-    dense cutoff.
+    prefer `concurrence_structure`, which contracts the state once when that
+    is cheaper (see `entropy._rho_fn`).
 
     Args:
         net (qtn.TensorNetwork): network for $|\Psi\rangle$ (see `network.partial_trace`).

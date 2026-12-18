@@ -90,11 +90,20 @@ contains that node; the $N$ separate single-node contractions of the naive
 scheme disappear. This is exact — the same matrix the direct contraction would
 return, to machine precision.
 
-The saving is largest exactly where contractions are expensive: on the
-per-RDM network path a plain edge scan drops from $N + E$ to $E$ contractions
-($\approx 1.3\times$ at 4-regular $E = 2N$), and combined with the orbit
-reduction below a vertex- and edge-transitive graph goes from two contractions
-to **one** ($\approx 2\times$ measured on $W(8,2)$ and $W(12,2)$).
+The saving is largest exactly where contractions are expensive. On the
+per-RDM network path, a plain scan of the edges needs $E$ contractions instead
+of $N + E$ (for a 4-regular graph, $E = 2N$: $2N$ instead of $3N$).
+
+Together with the orbit reduction below, the effect is strongest on an
+edge-transitive graph. All its edges form one orbit, so the pair entropies
+need a single contraction. Contracting single-node RDMs separately would add
+one contraction per node orbit, and an edge-transitive graph has at most two:
+every node is an end of some edge, and every edge is the image of one edge
+$(a, b)$, so every node lies in the orbit of $a$ or of $b$. That is one more
+contraction on a vertex-transitive graph and two more on a graph that is not
+(the two halves of a bipartite graph such as the Folkman graph). Reading the
+single-node entropies off the pair RDM removes these, so the whole edge MI
+structure costs **one** contraction.
 
 ## Symmetry reduction
 
@@ -103,6 +112,13 @@ If $\sigma \in \mathrm{Aut}(\Gamma)$, the permutation of nodes acts on the
 $P_\sigma|\Psi\rangle = \big(\bigotimes_v u_v\big)|\Psi\rangle$. Hence
 $\rho_{\sigma(A)}$ is unitarily equivalent to $\rho_A$, and every entropy is
 constant on orbits of $\mathrm{Aut}(\Gamma)$.
+
+!!! note "Proof"
+    The statement and its proof are given in the paper describing spinnet
+    (Proposition "Automorphism covariance", Section "Symmetry reduction"):
+    G. Czelusta, *Spinnet: exact quantum-information and quantum-geometry
+    structure of spin-network states via tensor networks and graph symmetry*,
+    in preparation.
 
 The `*_symmetric` functions exploit this exactly:
 
@@ -117,8 +133,10 @@ The `*_symmetric` functions exploit this exactly:
    this way: each node lies on some edge, and automorphisms map edges to edges,
    so an endpoint of some pair-orbit representative lies in its orbit.
 
-This is $O(\#\text{pair orbits})$ contractions — $O(1)$ on vertex-/edge-transitive
-graphs — and degrades gracefully to the plain scan when
+This is $O(\#\text{pair orbits})$ contractions — for the edge structure one per
+edge orbit, so a single contraction on any edge-transitive graph, whether or
+not it is vertex-transitive (e.g. the Folkman graph, with two node orbits) —
+and degrades gracefully to the plain scan when
 $\mathrm{Aut}(\Gamma)$ is trivial. The reduction is *exact*: it returns
 identical values to the plain scan, not approximations.
 
@@ -133,7 +151,7 @@ a network with holonomies; use the plain functions for such states.
 
 The plain and orbit-reduced pipelines share almost no code path: one loops
 over all nodes/pairs, the other trusts the group theory. Their agreement to
-machine precision (e.g. $8.9\times 10^{-16}$ on $K_5$) is simultaneously
+machine precision is simultaneously
 
 - a regression test of the contraction machinery, and
 - a numerical verification of the automorphism-covariance proposition that

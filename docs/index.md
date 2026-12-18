@@ -18,27 +18,29 @@ symmetry reduction assumes the flat state, see below). The pairwise mutual infor
 the gauge-invariant *intertwiner* MI, a basis-independent probe of the state's
 correlation structure.
 
-This library is the numerical companion of the paper *"Mutual-information
-structure of flat spin-network states and graph symmetry"* (Czelusta, in
-preparation) and reproduces all of its numerics.
-
 ## What makes it scale
 
 - **No dense $2^N$ state needed.** Reduced density matrices are contracted
   *directly from the tensor network* (a doubled ket–bra network); the cost is
   set by the graph's treewidth, not by $2^N$.
   <!-- Low-treewidth families (rings, wreath graphs $W(n,2)$, tori $T_{n,n}$) reach $N \approx 30$–$40$. -->
-- **Hybrid strategy.** For $N \le 27$ (configurable) the state *is* contracted
-  once and every RDM is a cheap trace against it — much faster when computing
-  the full MI structure of small/medium graphs.
+- **Hybrid strategy.** Many RDMs of one state are computed in one of two
+  exact ways: contract the state once into a dense $2^N$ tensor and trace
+  every RDM from it, or contract each RDM directly from the network. The
+  default `dense_max_n="auto"` chooses per call: dense for $N \le 20$,
+  network for $N > 27$ (to bound memory: the dense state alone would need at
+  least 2 GiB), and in between whichever the greedy contraction costs of the requested RDMs
+  predict to be faster. An integer `dense_max_n` sets a fixed cutoff instead
+  (`0` forces the network path).
 - **Symmetry reduction.** Reduced states on automorphism-equivalent node sets
   are unitarily equivalent, so entropies are constant on orbits of
   $\mathrm{Aut}(\Gamma)$: the `*_symmetric` functions compute **one RDM per
   pair-orbit** (found via `nauty`) and broadcast — $O(\#\text{orbits})$
-  contractions, i.e. $O(1)$ on vertex-/edge-transitive graphs.
+  contractions; the edge structure needs one per edge orbit, i.e. a single
+  contraction on any edge-transitive graph, vertex-transitive or not.
 - **Pair RDMs only.** The single-node states are never contracted separately:
   $\rho_a = \mathrm{Tr}_b\,\rho_{ab}$ is a trace of a $4\times4$ matrix, so the
-  MI structure of a vertex- and edge-transitive graph costs a **single**
+  edge MI structure of an edge-transitive graph costs a **single**
   contraction.
 
 The two pipelines (plain and symmetry-reduced) are independent and agree to

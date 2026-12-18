@@ -26,20 +26,26 @@ symmetry"* (Czelusta, in preparation) and reproduces all of its numerics.
   *directly from the tensor network* (a doubled ket–bra network); the cost is
   set by the graph's treewidth, not by $2^N$. Low-treewidth families (rings,
   wreath graphs $W(n,2)$, tori $T_{n,n}$) reach high $N$ in seconds.
-- **Hybrid strategy.** For $N \le 27$ (configurable) the state *is* contracted
-  once and every RDM is a cheap trace against it — much faster when computing
-  the full MI structure of small/medium graphs.
+- **Hybrid strategy.** Many RDMs of one state are computed in one of two
+  exact ways: contract the state once into a dense $2^N$ tensor and trace
+  every RDM from it, or contract each RDM directly from the network. The
+  default `dense_max_n="auto"` chooses per call: dense for $N \le 20$,
+  network for $N > 27$ (to bound memory: the dense state alone would need at
+  least 2 GiB), and in between whichever the greedy contraction costs of the requested RDMs
+  predict to be faster. An integer `dense_max_n` sets a fixed cutoff instead
+  (`0` forces the network path).
 - **Symmetry reduction.** Reduced states on automorphism-equivalent node sets
   are unitarily equivalent, so entropies are constant on orbits of
   $\mathrm{Aut}(\Gamma)$: the `*_symmetric` functions compute **one RDM per
   pair-orbit** (found via `nauty`) and broadcast — $`O(\#\text{orbits})`$
-  contractions, i.e. $O(1)$ on vertex-/edge-transitive graphs. Exact, and it
-  degrades gracefully to the plain scan for asymmetric graphs.
+  contractions; the edge structure needs one per edge orbit, i.e. a single
+  contraction on any edge-transitive graph, vertex-transitive or not. Exact,
+  and it degrades gracefully to the plain scan for asymmetric graphs.
 - **Pair RDMs only.** The single-node states are never contracted separately:
   $`\rho_a = \mathrm{Tr}_b\,\rho_{ab}`$ is a trace of a $4\times4$ matrix. That
-  removes $N$ (resp. one per node-orbit) contractions — up to $2\times$ faster
-  on a vertex- and edge-transitive graph, where the whole MI structure is now a
-  **single** contraction.
+  removes $N$ (resp. one per node orbit) contractions; on an edge-transitive
+  graph the whole edge MI structure is now a **single** contraction (instead
+  of two, or three when the graph is not vertex-transitive).
 
 The two pipelines (plain and symmetry-reduced) are independent and agree to
 machine precision — a built-in cross-check of both the code and the
@@ -55,25 +61,27 @@ pip install .[kahypar]   # + kahypar: better cotengra paths for large, high-tree
 pip install .[all]       # all of the above
 ```
 
-`pynauty` compiles a C extension; it needs a C compiler if no wheel matches
-your platform.
+### Platform notes
 
-### macOS notes
-
-- The `numba>=0.61` floor in the dependencies is load-bearing: without it,
-  resolvers that pick the newest numpy backtrack into ancient
-  `numba 0.53` / `llvmlite 0.36`, which cannot build on any recent Python
-  ("Cannot install on Python version 3.13.x; only versions >=3.6,<3.10 are
-  supported"). Apple Silicon with a native (arm64) Python then installs from
-  wheels throughout.
-- **Intel Macs** (or an x86_64 Python under Rosetta — check with
-  `python -c "import platform; print(platform.machine())"`): numba/llvmlite
-  stopped shipping Intel macOS wheels after llvmlite 0.45 / numba 0.62.
-  Constrain `llvmlite<0.46` (e.g. `uv add "llvmlite<0.46"` or a pip
-  constraints file); the resolver then selects
-  `llvmlite 0.45.x + numba 0.62.x + numpy 2.3.x`, all available as Intel
-  wheels for Python up to 3.13. Alternatively use conda-forge, which still
-  builds numba for Intel macOS.
+- **A C compiler for `pynauty`.** `pynauty` (the `nauty` bindings, a core
+  dependency) publishes a binary wheel only for CPython 3.12 on x86_64 Linux
+  with glibc ≥ 2.39. Everywhere else, including every Mac, pip or uv builds
+  it from source, which needs a C compiler and `make`: on macOS the Xcode
+  Command Line Tools (`xcode-select --install`), on Debian/Ubuntu
+  `sudo apt install build-essential`. `pynauty` supports only Linux and
+  other Unix systems; on Windows, use WSL.
+- **Intel Macs** (or an x86_64 Python under Rosetta;
+  `python -c "import platform; print(platform.machine())"` prints `x86_64`
+  there and `arm64` on Apple Silicon). `quimb` needs `numba`, and
+  `numba`/`llvmlite` stopped publishing Intel macOS wheels after numba 0.62
+  and llvmlite 0.45. Without a constraint the installer takes the newest
+  release and tries to build `llvmlite` from source, which fails unless a
+  matching LLVM is installed. Use Python ≤ 3.13 and pin `llvmlite<0.46`:
+  `pip install "llvmlite<0.46" .`, or `uv add "llvmlite<0.46"` in a uv
+  project. The resolver then picks numba 0.62.x, llvmlite 0.45.x and
+  numpy 2.3.x, all with Intel wheels. Alternatively, install numba from
+  conda-forge, which still builds it for Intel macOS. Apple Silicon needs
+  nothing special.
 
 ## Quick start
 
@@ -140,7 +148,7 @@ _, meta = sn.load_rdms("w62.npz")           # meta["complete"], meta["n_pairs"]
 ```
 
 Note that `rdm_structure(..., symmetric=True)` returns *orbit representatives
-only* — on a vertex- and edge-transitive graph, one pair `(0, 1)` and its two
+only* — on an edge-transitive graph, one pair `(0, 1)` and its two
 endpoints. An omitted RDM is unitarily equivalent to its representative (same
 spectrum, same entropy) but **not the same matrix**, so representatives are
 valid for spectral quantities and wrong for the expectation value of a
