@@ -64,5 +64,10 @@ Continue with [Installation](installation.md) and the
 
 ## License and citation
 
-License: TODO (to be chosen before publication; MIT suggested). Repository URL
-and Zenodo DOI: TODO. Until then, cite the paper draft.
+spinnet is released under the MIT license. Its dependencies keep their own
+licenses. Two of them are GPL-3.0-or-later: pynauty (core) and kahypar (the
+optional `kahypar` extra). spinnet's own files stay MIT, but a redistribution
+that bundles spinnet with pynauty or kahypar must comply with the GPL. The
+README lists the license of every dependency.
+
+Repository URL and Zenodo DOI: TODO. Until then, cite the paper draft.

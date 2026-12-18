@@ -3,6 +3,7 @@ site_description: >-
   Exact quantum-information and quantum-geometry structure of flat
   spin-network states (LQG) via tensor networks and graph-symmetry reduction.
 site_author: Grzegorz Czelusta
+copyright: Copyright &copy; 2026 Grzegorz Czelusta. Released under the MIT license.
 # repo_url: https://github.com/<user>/spinnet   # TODO: set once published
 
 theme:

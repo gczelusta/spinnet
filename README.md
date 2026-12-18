@@ -338,4 +338,32 @@ accompanying papers (in preparation).
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+spinnet is released under the MIT license; see [`LICENSE`](LICENSE). This
+covers everything in this repository, including the bundled intertwiner data
+`src/spinnet/data/iota_spin_12.npy`, the test-run input and reference output,
+the documentation, the examples and the benchmarks.
+
+### Third-party licenses
+
+spinnet does not include or redistribute any third-party code. Its
+dependencies are installed separately and keep their own licenses:
+
+| Package | Needed for | License |
+|---|---|---|
+| numpy, networkx, numba | core | BSD |
+| quimb | core | Apache-2.0 |
+| matplotlib | core | PSF-based (matplotlib license) |
+| **pynauty** | core (graph automorphisms) | **GPL-3.0-or-later** |
+| sympy | `engine` extra | BSD |
+| pennylane | `circuits` extra | Apache-2.0 |
+| **kahypar** | `kahypar` extra | **GPL-3.0-or-later** |
+| pytest, mkdocs-material, mkdocstrings | development only | MIT / ISC |
+
+pynauty wraps Brendan McKay's nauty, which has its own license terms (see
+the [nauty website](https://pallini.di.uniroma1.it/)).
+
+Two dependencies, pynauty and the optional kahypar, are GPL-licensed. Using
+spinnet together with them does not change the license of spinnet's own
+files, which stay MIT. If you redistribute spinnet bundled with pynauty or
+kahypar, for example as a container image, a frozen executable or a software
+capsule, that combined distribution must comply with the GPL.
