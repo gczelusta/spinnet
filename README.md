@@ -16,9 +16,7 @@ holonomy on every link; `holonomy_network` puts arbitrary $SU(2)$ holonomies
 on the links, and every function that takes a network accepts it (the
 symmetry reduction assumes the flat state, see below). The pairwise mutual information between nodes is
 the gauge-invariant *intertwiner* MI, a basis-independent probe of the state's
-correlation structure. This library is the numerical companion of the paper
-*"Mutual-information structure of flat spin-network states and graph
-symmetry"* (Czelusta, in preparation) and reproduces all of its numerics.
+correlation structure.
 
 ## Method (what makes it scale)
 
