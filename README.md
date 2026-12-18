@@ -354,6 +354,7 @@ accompanying papers (in preparation). The software is archived on Zenodo:
 
 - all versions (resolves to the latest): [doi:10.5281/zenodo.25384847](https://doi.org/10.5281/zenodo.25384847)
 - v0.1.0: [doi:10.5281/zenodo.25384849](https://doi.org/10.5281/zenodo.25384849)
+- v0.1.1: [doi:10.5281/zenodo.25390182](https://doi.org/10.5281/zenodo.25390182)
 
 To make results reproducible, cite the DOI of the version you used.
 

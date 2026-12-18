@@ -12,7 +12,7 @@ authors:
     given-names: Grzegorz
     email: grzegorz.czelusta@uj.edu.pl
     affiliation: "Jagiellonian University"
-version: 0.1.0
+version: 0.1.1
 # Concept DOI: all versions, resolves to the latest release.
 doi: 10.5281/zenodo.25384847
 identifiers:
@@ -20,8 +20,8 @@ identifiers:
     value: 10.5281/zenodo.25384847
     description: "Concept DOI: all versions of spinnet"
   - type: doi
-    value: 10.5281/zenodo.25384849
-    description: "Version DOI: spinnet v0.1.0"
+    value: 10.5281/zenodo.25390182
+    description: "Version DOI: spinnet v0.1.1"
 date-released: 2026-12-18
 repository-code: "https://github.com/gczelusta/spinnet"
 url: "https://gczelusta.github.io/spinnet/"
