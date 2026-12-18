@@ -13,6 +13,15 @@ authors:
     email: grzegorz.czelusta@uj.edu.pl
     affiliation: "Jagiellonian University"
 version: 0.1.0
+# Concept DOI: all versions, resolves to the latest release.
+doi: 10.5281/zenodo.25384847
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25384847
+    description: "Concept DOI: all versions of spinnet"
+  - type: doi
+    value: 10.5281/zenodo.25384849
+    description: "Version DOI: spinnet v0.1.0"
 date-released: 2026-12-18
 repository-code: "https://github.com/gczelusta/spinnet"
 url: "https://gczelusta.github.io/spinnet/"
@@ -23,5 +32,4 @@ keywords:
   - mutual information
   - tensor networks
   - entanglement
-# TODO after release: doi (Zenodo), and a
-# preferred-citation block pointing to the CPC article once accepted.
+# TODO: a preferred-citation block pointing to the CPC article once accepted.

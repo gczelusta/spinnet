@@ -1,5 +1,7 @@
 # spinnet
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25384847.svg)](https://doi.org/10.5281/zenodo.25384847)
+
 Exact **quantum-information and quantum-geometry structure** of
 spin-network states in loop quantum gravity (intertwiner mutual information,
 entanglement, correlations of the quantum tetrahedra), computed from exact
@@ -342,7 +344,12 @@ the known uniform edge MI $I = 0.122613$ bits.
 ## Citing
 
 If you use spinnet, please cite the software (see `CITATION.cff`) and the
-accompanying papers (in preparation).
+accompanying papers (in preparation). The software is archived on Zenodo:
+
+- all versions (resolves to the latest): [doi:10.5281/zenodo.25384847](https://doi.org/10.5281/zenodo.25384847)
+- v0.1.0: [doi:10.5281/zenodo.25384849](https://doi.org/10.5281/zenodo.25384849)
+
+To make results reproducible, cite the DOI of the version you used.
 
 ## License
 
