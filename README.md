@@ -1,5 +1,6 @@
 # spinnet
 
+[![Docs](https://img.shields.io/badge/docs-gczelusta.github.io%2Fspinnet-blue)](https://gczelusta.github.io/spinnet/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25384847.svg)](https://doi.org/10.5281/zenodo.25384847)
 
 Exact **quantum-information and quantum-geometry structure** of
