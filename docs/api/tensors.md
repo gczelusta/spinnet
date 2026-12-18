@@ -1,3 +1,3 @@
-# `spinnet_mi.tensors`
+# `spinnet.tensors`
 
-::: spinnet_mi.tensors
+::: spinnet.tensors

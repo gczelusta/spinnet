@@ -1,0 +1,3 @@
+# `spinnet.circuits`
+
+::: spinnet.circuits

@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "spinnet: exact quantum-information and quantum-geometry structure of spin-network states"
+abstract: >-
+  Exact quantum-information and quantum-geometry structure of flat
+  spin-network states of loop quantum gravity (intertwiner mutual information,
+  entanglement, correlations of the quantum tetrahedra) via tensor-network
+  contraction and graph-symmetry reduction.
+type: software
+authors:
+  - family-names: Czelusta
+    given-names: Grzegorz
+    email: grzegorz.czelusta@uj.edu.pl
+    affiliation: "Jagiellonian University"
+version: 0.1.0
+repository-code: "https://github.com/gczelusta/spinnet"
+url: "https://gczelusta.github.io/spinnet/"
+license: MIT
+keywords:
+  - loop quantum gravity
+  - spin networks
+  - mutual information
+  - tensor networks
+  - entanglement
+# TODO before release: doi (Zenodo), date-released, and a
+# preferred-citation block pointing to the CPC article once accepted.

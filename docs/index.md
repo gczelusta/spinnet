@@ -1,15 +1,20 @@
-# spinnet-mi
+# spinnet
 
-Exact **intertwiner mutual information** of flat spin-network states in loop
-quantum gravity, computed by tensor-network contraction with an optional
+Exact **quantum-information and quantum-geometry structure** of
+spin-network states in loop quantum gravity (intertwiner mutual information,
+entanglement, correlations of the quantum tetrahedra), computed from exact
+reduced density matrices by tensor-network contraction with an optional
 **graph-symmetry (automorphism-orbit) reduction**.
 
 ## Physics setting
 
-Every closed, 4-valent, simple graph whose links carry the fundamental $SU(2)$
-representation ($j=1/2$) with trivial holonomy — the *flat sector* — maps to a
+Every closed, 4-valent graph (simple, or with parallel links and self-loops)
+whose links carry the fundamental $SU(2)$ representation ($j=1/2$) maps to a
 pure state of $N$ qubits, one per node (the 2-dimensional intertwiner space of
-a 4-valent $j=1/2$ vertex). The pairwise mutual information between nodes is
+a 4-valent $j=1/2$ vertex). The default is the *flat* state, with trivial
+holonomy on every link; `holonomy_network` puts arbitrary $SU(2)$ holonomies
+on the links, and every function that takes a network accepts it (the
+symmetry reduction assumes the flat state, see below). The pairwise mutual information between nodes is
 the gauge-invariant *intertwiner* MI, a basis-independent probe of the state's
 correlation structure.
 
@@ -29,8 +34,12 @@ preparation) and reproduces all of its numerics.
 - **Symmetry reduction.** Reduced states on automorphism-equivalent node sets
   are unitarily equivalent, so entropies are constant on orbits of
   $\mathrm{Aut}(\Gamma)$: the `*_symmetric` functions compute **one RDM per
-  node-/pair-orbit** (found via `nauty`) and broadcast — $O(\#\text{orbits})$
+  pair-orbit** (found via `nauty`) and broadcast — $O(\#\text{orbits})$
   contractions, i.e. $O(1)$ on vertex-/edge-transitive graphs.
+- **Pair RDMs only.** The single-node states are never contracted separately:
+  $\rho_a = \mathrm{Tr}_b\,\rho_{ab}$ is a trace of a $4\times4$ matrix, so the
+  MI structure of a vertex- and edge-transitive graph costs a **single**
+  contraction.
 
 The two pipelines (plain and symmetry-reduced) are independent and agree to
 machine precision — a built-in cross-check of both the code and the
@@ -41,13 +50,13 @@ automorphism-covariance proposition behind the reduction. See
 
 ```python
 import networkx as nx
-import spinnet_mi as sm
+import spinnet as sn
 
 G = nx.circulant_graph(12, [1, 5])          # wreath graph W(6,2), 4-regular
 
-mi_edges = sm.mi_from_graph(G)              # edge MI, plain scan
-mi_sym   = sm.mi_from_graph_symmetric(G)    # same values, orbit-reduced
-mi_full  = sm.mi_from_graph(G, full=True)   # all node pairs
+mi_edges = sn.mi_from_graph(G)              # edge MI, plain scan
+mi_sym   = sn.mi_from_graph_symmetric(G)    # same values, orbit-reduced
+mi_full  = sn.mi_from_graph(G, full=True)   # all node pairs
 ```
 
 Continue with [Installation](installation.md) and the
@@ -55,5 +64,11 @@ Continue with [Installation](installation.md) and the
 
 ## License and citation
 
-License: TODO (to be chosen before publication; MIT suggested). Repository URL
-and Zenodo DOI: TODO. Until then, cite the paper draft.
+spinnet is released under the MIT license. Its dependencies keep their own
+licenses. Two of them are GPL-3.0-or-later: pynauty (core) and kahypar (the
+optional `kahypar` extra). spinnet's own files stay MIT, but a redistribution
+that bundles spinnet with pynauty or kahypar must comply with the GPL. The
+README lists the license of every dependency.
+
+Source code: <https://github.com/gczelusta/spinnet>. Zenodo DOI: TODO. Until
+then, cite the paper draft.

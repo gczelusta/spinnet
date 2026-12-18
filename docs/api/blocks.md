@@ -1,0 +1,3 @@
+# `spinnet.blocks`
+
+::: spinnet.blocks
